@@ -3,47 +3,47 @@
 // drawn one at a time, and movies that step the map through the years.
 // Measures with a gaining and a losing side are shown as two maps, one side
 // at a time; the biggest gains or losses on the list are marked with circles.
-import { METRICS, METRIC_GROUPS, aboutPeople, flagsFor, format, mainPlace, period } from "./metrics.js";
+import { METRICS, aboutPeople, flagsFor, format, mainPlace, period } from "./metrics.js";
 
 const BASEMAPS = {
   light: "https://tiles.openfreemap.org/styles/positron",
   dark: "https://tiles.openfreemap.org/styles/dark",
 };
 
-// City and town names: bright yellow with a dark outline, readable over any
-// colour of the map in either theme.
+// City and town names: white with a thick black outline, readable over every
+// colour of the map in either theme, and for every kind of colour vision.
 const CITY_LABELS = /^(label_city|label_city_capital|label_town|place_city|place_city_large|place_town)$/;
-const CITY_TEXT = { color: "#ffd60a", halo: "#141414" };
+const CITY_TEXT = { color: "#ffffff", halo: "#111111" };
 
-// Colour ramps, lightest first. Each keeps to one family of hue (within 40°
-// in OKLCH) while its lightness falls in even steps of at least 0.06, as the
-// dataviz skill's validator checks, and is as saturated as the screen allows.
-// Every topic has its own, so the map changes colour when the subject does;
-// gains are always blue and losses always red-orange. On a dark surface a ramp
-// runs the other way, so the smallest values still recede into the background.
+// Colour scales, smallest value first, for six groups of counties. They are
+// the viridis family of scales, built for colour-blind readers: each step is
+// clearly lighter or darker than the next, so the order reads from lightness
+// alone, and the hue changes too (yellow, green, teal, blue, purple) so
+// neighbouring groups are easy to tell apart. Every one-sided measure and
+// every gain uses viridis; losses use inferno (yellow, orange, red, plum), so
+// the two maps never look alike. On a light map the biggest values are the
+// darkest; on a dark map, the brightest. Each pair of neighbouring steps is
+// checked with the dataviz skill's validator for red-green and blue-yellow
+// colour blindness.
 const RAMPS = {
-  gain: ["#bbe9ff", "#7ecfff", "#42acfe", "#0c84fa", "#1a5cdf", "#1c3cb2"],
-  loss: ["#fed9bb", "#ffaf7e", "#fe773d", "#e9411f", "#c4111a", "#940018"],
-  tax: ["#f4d4fe", "#deadfd", "#bd87f6", "#9762ec", "#7342d3", "#5229aa"],
-  rent: ["#b1f5be", "#70e093", "#18c376", "#059f6d", "#087b62", "#055a53"],
-  jobs: ["#a0f2f4", "#5dd9e4", "#01b9ce", "#0796b0", "#077492", "#045473"],
-  homes: ["#ffd3e6", "#fea4cc", "#f86daa", "#e13b86", "#b8196f", "#8a085a"],
+  gain: {
+    light: ["#fde725", "#7ad151", "#22a884", "#2a788e", "#414487", "#440154"],
+    dark: ["#443a83", "#31688e", "#21908c", "#35b779", "#8fd744", "#fde725"],
+  },
+  loss: {
+    light: ["#f7d03c", "#fb9a06", "#ed6925", "#cf4446", "#a52c60", "#781c6d"],
+    dark: ["#781c6d", "#a52c60", "#cf4446", "#ed6925", "#fb9a06", "#f7d03c"],
+  },
 };
-const CLASSES = RAMPS.gain.length;
-// The ramp for each heading of the "Color the map by" menu.
-const GROUP_RAMP = {
-  "Property tax": "tax", "Rent and prices": "rent", "People and moving": "gain",
-  "Jobs and income": "jobs", "Homes and building": "homes",
-};
-const METRIC_RAMP = Object.fromEntries(
-  METRIC_GROUPS.flatMap(([heading, keys]) => keys.map((key) => [key, GROUP_RAMP[heading]])));
+const CLASSES = RAMPS.gain.light.length;
 
 // Two-sided scale for the movies, where both sides share one map: three
-// red-orange steps below zero and three blue above, palest next to zero (on a
-// dark surface, dimmest next to zero), each pair matched in lightness.
+// orange steps below zero and three blue above, blue against orange being the
+// pair that survives every common kind of colour blindness. Lightest next to
+// zero on a light map; dimmest next to zero on a dark one.
 const DIVERGING = {
-  light: { loss: [RAMPS.loss[4], RAMPS.loss[2], RAMPS.loss[0]], gain: [RAMPS.gain[0], RAMPS.gain[2], RAMPS.gain[4]] },
-  dark: { loss: [RAMPS.loss[1], RAMPS.loss[2], RAMPS.loss[4]], gain: [RAMPS.gain[4], RAMPS.gain[2], RAMPS.gain[1]] },
+  light: { loss: ["#7f2704", "#f16913", "#fdae6b"], gain: ["#6baed6", "#2171b5", "#08306b"] },
+  dark: { loss: ["#fdae6b", "#f16913", "#7f2704"], gain: ["#08306b", "#2171b5", "#6baed6"] },
 };
 // One colour per arrow when they are drawn one at a time: the dataviz skill's
 // eight categorical slots, in their fixed order. Past eight, colours stop
@@ -110,21 +110,21 @@ export function divergingScale(values, palette = DIVERGING[theme()]) {
 }
 
 function rampFor(name, count) {
-  const ramp = darkQuery.matches ? [...RAMPS[name]].reverse() : RAMPS[name];
+  const ramp = RAMPS[name][theme()];
   if (count >= CLASSES) return ramp;
   // Fewer classes than colours: spread the picks across the whole ramp.
   return Array.from({ length: count }, (_, i) =>
     ramp[Math.round((i * (CLASSES - 1)) / Math.max(1, count - 1))]);
 }
 
-// Six groups of about the same number of counties, in one ramp.
+// Six groups of about the same number of counties, in one scale.
 export function sequentialScale(values, ramp = "gain") {
   const breaks = quantileBreaks(values);
   return { breaks, colors: rampFor(ramp, breaks.length + 1), side: null };
 }
 
-// One side of a two-sided measure: only the gains, in blue, or only the
-// losses, in red-orange, each split into six groups of about the same number
+// One side of a two-sided measure: only the gains, in viridis, or only the
+// losses, in inferno, each split into six groups of about the same number
 // of counties. Losses run from the biggest (most negative, strongest colour)
 // up to the smallest.
 export function sideScale(values, side) {
@@ -135,7 +135,7 @@ export function sideScale(values, side) {
 
 // The scale a measure is drawn with: one side of it, if it has two.
 export function scaleFor(values, metric, side = "gain") {
-  return METRICS[metric]?.diverging ? sideScale(values, side) : sequentialScale(values, METRIC_RAMP[metric] ?? "gain");
+  return METRICS[metric]?.diverging ? sideScale(values, side) : sequentialScale(values, "gain");
 }
 
 // The colour a value gets on a scale (as the map's paint expression does).
@@ -167,8 +167,8 @@ function brightenCityLabels(style) {
       ...layer.paint,
       "text-color": CITY_TEXT.color,
       "text-halo-color": CITY_TEXT.halo,
-      "text-halo-width": 1.6,
-      "text-halo-blur": 0.3,
+      "text-halo-width": 2,
+      "text-halo-blur": 0.2,
     };
   }
   return style;
@@ -878,12 +878,12 @@ export async function createMap({ container, legend, tooltip, counties, onSelect
     map.addLayer({
       id: "downtown-area", type: "fill", source: "downtowns", minzoom: 8,
       filter: ["==", ["geometry-type"], "Polygon"],
-      paint: { "fill-color": CITY_TEXT.color, "fill-opacity": 0.12 },
+      paint: { "fill-color": css("--text"), "fill-opacity": 0.08 },
     });
     map.addLayer({
       id: "downtown-ring", type: "line", source: "downtowns", minzoom: 8,
       filter: ["==", ["geometry-type"], "Polygon"],
-      paint: { "line-color": CITY_TEXT.halo, "line-width": 2, "line-dasharray": [2, 1.5] },
+      paint: { "line-color": css("--text"), "line-width": 2, "line-dasharray": [2, 1.5] },
     });
     map.addLayer({
       id: "downtown-dot", type: "circle", source: "downtowns",
@@ -892,7 +892,7 @@ export async function createMap({ container, legend, tooltip, counties, onSelect
         "circle-radius": 6.5,
         "circle-color": CITY_TEXT.color,
         "circle-stroke-color": CITY_TEXT.halo,
-        "circle-stroke-width": 2,
+        "circle-stroke-width": 2.5,
       },
     });
     if (glyphs()) {
