@@ -12,8 +12,8 @@
   --shadow: 0 1px 2px rgba(11, 11, 11, 0.05), 0 4px 16px rgba(11, 11, 11, 0.05);
   --no-data: #cfcec6;
   --other-side: #ebeae5;
-  --gain: #1a5cdf;
-  --loss: #c4111a;
+  --gain: #2171b5;
+  --loss: #c2500a;
   --on-strong: #ffffff;
   --accent: #256abf;
   --accent-soft: #e6f0fd;
@@ -42,8 +42,8 @@
     --shadow: none;
     --no-data: #3a3a37;
     --other-side: #242423;
-    --gain: #42acfe;
-    --loss: #fe773d;
+    --gain: #6baed6;
+    --loss: #f16913;
     --on-strong: #0b0b0b;
     --accent: #6da7ec;
     --accent-soft: #10294a;
@@ -628,7 +628,7 @@ button.primary.active:hover:not(:disabled) { background: var(--sunken); }
 
 .legend-sub { margin: -6px 0 8px; color: var(--text-muted); }
 .swatch.dot { width: 12px; height: 12px; border-radius: 50%; }
-.swatch.downtown { border: 2px solid #141414; }
+.swatch.downtown { border: 2.5px solid #111111; }
 
 /* ---- the ten biggest gains or losses -------------------------------------- */
 
@@ -675,7 +675,7 @@ button.primary.active:hover:not(:disabled) { background: var(--sunken); }
 .downtown { margin-top: 12px; }
 .dt-head { display: flex; align-items: center; gap: 8px; }
 .dt-head .link-button { margin-left: auto; font-size: 12px; }
-.dt-dot { width: 12px; height: 12px; border-radius: 50%; background: #ffd60a; border: 2px solid #141414; flex: none; }
+.dt-dot { width: 12px; height: 12px; border-radius: 50%; background: #ffffff; border: 2.5px solid #111111; flex: none; }
 .dt-figure { margin-top: 2px; font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .dt-figure small { font-size: 12px; font-weight: 400; color: var(--text-secondary); }
 .dt-change { font-size: 12px; font-weight: 600; }
