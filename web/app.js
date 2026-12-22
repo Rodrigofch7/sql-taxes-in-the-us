@@ -1,19 +1,32 @@
 // Wires the page together: one state object, mirrored in the URL hash.
 import * as data from "./data.js";
 import { createMap } from "./map.js";
-import { DEFAULT_FILTERS, FILTERS, METRICS, METRIC_GROUPS, TAX_METRICS, format, noteFor, period, splitNote } from "./metrics.js";
+import {
+  DEFAULT_RANGES, FILTERS, LEGACY_FILTERS, METRICS, METRIC_GROUPS, TAX_METRICS, aboutPeople, format, mainPlace,
+  noteFor, period, rangeColumn, rangeKey, splitNote, withPeriods,
+} from "./metrics.js";
 import { createAnimations } from "./movies.js";
 import { createProfile } from "./profile.js";
 import { createScreener } from "./screener.js";
+import { createRangeSlider } from "./slider.js";
 
 const $ = (selector) => document.querySelector(selector);
+const node = (tag, className, text) => {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text !== undefined) el.textContent = text;
+  return el;
+};
 
 const firstDirection = (metric) => (METRICS[metric].lowFirst ? "asc" : "desc");
+const MINUS = "\u2212";
+const TOP = 10;
 
-// The map opens on where people are moving, with the arrows showing.
+// The map opens on where people are arriving, with the arrows showing.
 const DEFAULTS = {
   metric: "net_migration_rate",
-  filters: DEFAULT_FILTERS, // a null value means the user cleared a default
+  side: "gain",          // a two-sided measure's map: "gain" or "loss"
+  ranges: DEFAULT_RANGES, // { [metric]: [lowest, highest] }; [null, null] clears a default
   st: "",
   reliable: false,
   sort: "net_migration_rate",
@@ -21,14 +34,26 @@ const DEFAULTS = {
   county: "",
   compare: [],
   hideArrows: false,
+  rankBy: "people",      // the top ten: "people" (or jobs) or "share"
 };
 
 // ---- URL hash <-> state ----------------------------------------------------
 
+// "50000~" -> [50000, null]; "~0.012" -> [null, 0.012]; "any" -> [null, null].
+function parseRange(text) {
+  if (text === "any") return [null, null];
+  const [lo, hi] = text.split("~").map((part) => (part === "" ? NaN : Number(part)));
+  return [Number.isFinite(lo) ? lo : null, Number.isFinite(hi) ? hi : null];
+}
+
+const showNumber = (v) => String(Number(v.toPrecision(8)));
+
 function readHash() {
   const params = new URLSearchParams(location.hash.slice(1));
-  const state = { ...DEFAULTS, filters: { ...DEFAULT_FILTERS }, compare: [] };
+  const state = { ...DEFAULTS, ranges: { ...DEFAULT_RANGES }, compare: [] };
   if (METRICS[params.get("m")]) state.metric = params.get("m");
+  state.side = params.get("side") === "loss" ? "loss" : "gain";
+  state.rankBy = params.get("by") === "share" ? "share" : "people";
   state.sort = state.metric;
   if (params.get("sort") === "name" || METRICS[params.get("sort")]) state.sort = params.get("sort");
   state.dir = ["asc", "desc"].includes(params.get("dir")) ? params.get("dir")
@@ -38,10 +63,18 @@ function readHash() {
   state.hideArrows = params.get("ar") === "0";
   if (/^\d{5}$/.test(params.get("c") ?? "")) state.county = params.get("c");
   state.compare = (params.get("cmp") ?? "").split(",").filter((g) => /^\d{5}$/.test(g)).slice(0, 3);
-  for (const f of FILTERS) {
-    if (!params.has(f.key)) continue;
-    const value = parseFloat(params.get(f.key));
-    state.filters[f.key] = Number.isFinite(value) ? value : null;
+  for (const [key, value] of params) {
+    const col = rangeColumn(key);
+    if (col) {
+      state.ranges[col] = parseRange(value);
+    } else if (LEGACY_FILTERS[key]) {
+      // A link from before the sliders: one bound, in display units.
+      const [legacyCol, end, scale] = LEGACY_FILTERS[key];
+      const range = [...(state.ranges[legacyCol] ?? [null, null])];
+      const number = parseFloat(value);
+      range[end] = Number.isFinite(number) ? number * scale : null;
+      state.ranges[legacyCol] = range;
+    }
   }
   return state;
 }
@@ -49,28 +82,34 @@ function readHash() {
 function writeHash(state) {
   const params = new URLSearchParams();
   if (state.metric !== DEFAULTS.metric) params.set("m", state.metric);
+  if (state.side !== DEFAULTS.side && METRICS[state.metric].diverging) params.set("side", state.side);
+  if (state.rankBy !== DEFAULTS.rankBy) params.set("by", state.rankBy);
   if (state.sort !== state.metric) params.set("sort", state.sort);
   const expected = state.sort === "name" ? "asc" : firstDirection(state.sort);
   if (state.dir !== expected) params.set("dir", state.dir);
   if (state.st) params.set("st", state.st);
   if (state.reliable) params.set("ok", "1");
   if (state.hideArrows) params.set("ar", "0");
-  for (const f of FILTERS) {
-    const value = state.filters[f.key] ?? null;
-    if (value !== (f.default ?? null)) params.set(f.key, value === null ? "any" : value);
+  for (const col of new Set([...Object.keys(DEFAULT_RANGES), ...Object.keys(state.ranges)])) {
+    const [lo, hi] = state.ranges[col] ?? [null, null];
+    const [dlo, dhi] = DEFAULT_RANGES[col] ?? [null, null];
+    if (lo === dlo && hi === dhi) continue;
+    params.set(rangeKey(col), lo == null && hi == null ? "any"
+      : `${lo == null ? "" : showNumber(lo)}~${hi == null ? "" : showNumber(hi)}`);
   }
   if (state.county) params.set("c", state.county);
   if (state.compare.length) params.set("cmp", state.compare.join(","));
-  const hash = params.toString();
+  const hash = params.toString().replaceAll("%7E", "~");
   history.replaceState(null, "", hash ? `#${hash}` : location.pathname + location.search);
 }
 
+const isNarrowed = ([lo, hi] = []) => lo != null || hi != null;
 const activeFilters = (state) =>
-  FILTERS.filter((f) => state.filters[f.key] != null).length + (state.st ? 1 : 0) + (state.reliable ? 1 : 0);
+  Object.values(state.ranges).filter(isNarrowed).length + (state.st ? 1 : 0) + (state.reliable ? 1 : 0);
 
 // ---- controls --------------------------------------------------------------
 
-function buildControls(states) {
+function buildControls(states, counties, onRange) {
   const metricSelect = $("#metric");
   for (const [heading, keys] of METRIC_GROUPS) {
     const group = document.createElement("optgroup");
@@ -83,38 +122,34 @@ function buildControls(states) {
   stateSelect.append(new Option("All states", ""));
   for (const s of states) stateSelect.append(new Option(s.name, s.state_fips));
 
-  const filterBox = $("#filters");
-  const groups = [[">=", "At least"], ["<=", "At most"]];
-  const ordered = groups.flatMap(([op]) => FILTERS.filter((f) => f.op === op));
-  for (const f of ordered) {
-    const heading = groups.find(([op]) => op === f.op)[1];
-    if (f === ordered.find((g) => g.op === f.op)) filterBox.append(Object.assign(document.createElement("div"), {
-      className: "filter-group", textContent: heading,
-    }));
-    const label = document.createElement("label");
-    label.className = "filter";
-    const text = document.createElement("span");
-    text.textContent = f.label;
-    const field = document.createElement("span");
-    field.className = f.unit.length > 1 ? "field wide-unit" : "field";
-    const input = document.createElement("input");
-    input.type = "number";
-    input.step = f.step;
-    input.id = `f-${f.key}`;
-    input.placeholder = "any";
-    input.inputMode = "decimal";
-    field.append(input);
-    if (f.unit) {
-      const unit = document.createElement("em");
-      unit.textContent = f.unit;
-      field.append(unit);
-    }
-    label.append(text, field);
-    filterBox.append(label);
+  // One slider per screening measure, from its lowest value to its highest.
+  const sliders = new Map();
+  const box = $("#filters");
+  for (const f of FILTERS) {
+    const metric = METRICS[f.col];
+    const slider = createRangeSlider({
+      label: metric.label, fmt: metric.fmt, onChange: (range) => onRange(f.col, range),
+    });
+    slider.setValues(counties.map((c) => c[f.col]));
+    box.append(slider.el);
+    sliders.set(f.col, slider);
   }
+  return sliders;
 }
 
-function syncControls(state, meta) {
+// The slider under "Color the map by": the measure on the map, its track in
+// the map's colours. Rebuilt when the measure changes.
+function metricSlider(metric, counties, onRange) {
+  const slider = createRangeSlider({
+    label: METRICS[metric].label, fmt: METRICS[metric].fmt, banded: true,
+    onChange: (range) => onRange(metric, range),
+  });
+  slider.setValues(counties.map((c) => c[metric]));
+  $("#metric-range").replaceChildren(slider.el);
+  return slider;
+}
+
+function syncControls(state, meta, sliders, mapSlider) {
   $("#metric").value = state.metric;
   // The first sentence explains the measure; the rest waits behind "More".
   const [first, rest] = splitNote(noteFor(state.metric, meta));
@@ -126,14 +161,21 @@ function syncControls(state, meta) {
   $("#tax-caveat").hidden = !TAX_METRICS.includes(state.metric);
   $("#state").value = state.st;
   $("#reliable").checked = state.reliable;
-  for (const f of FILTERS) {
-    const input = $(`#f-${f.key}`);
-    // Leave the box being typed in alone, or the cursor jumps.
-    if (document.activeElement !== input) input.value = state.filters[f.key] ?? "";
-    input.closest(".filter").classList.toggle("on", state.filters[f.key] != null);
-  }
+  for (const [col, slider] of sliders) slider.set(state.ranges[col] ?? [null, null]);
+  mapSlider.set(state.ranges[state.metric] ?? [null, null]);
   const n = activeFilters(state);
   $("#filter-count").textContent = n ? `${n} filter${n === 1 ? "" : "s"} on` : "no filters on";
+
+  // The switch between a two-sided measure's gains map and its losses map.
+  const sides = METRICS[state.metric].sides;
+  $("#side-switch").hidden = !sides;
+  if (sides) {
+    for (const button of document.querySelectorAll("#side-switch button")) {
+      const side = button.dataset.side;
+      button.querySelector(".side-text").textContent = sides[side].tab;
+      button.setAttribute("aria-pressed", String(side === state.side));
+    }
+  }
 }
 
 // Headline numbers for whatever the filters currently let through.
@@ -153,16 +195,115 @@ function renderSummary(rows, all, metricKey) {
   const box = $("#summary");
   box.replaceChildren();
   for (const [label, value, sub] of tiles) {
-    const tile = document.createElement("div");
-    tile.className = "stat";
-    for (const [className, text] of [["stat-label", label], ["stat-value", value], ["stat-sub", sub]]) {
-      const el = document.createElement("div");
-      el.className = className;
-      el.textContent = text;
-      tile.append(el);
-    }
+    const tile = node("div", "stat");
+    tile.append(node("div", "stat-label", label), node("div", "stat-value", value), node("div", "stat-sub", sub));
     box.append(tile);
   }
+}
+
+// ---- the ten biggest gains or losses ---------------------------------------
+
+const countText = (n) => `${n > 0 ? "+" : MINUS}${aboutPeople(n)}`;
+
+function renderRanking(rows, state, meta, onPick) {
+  const metric = METRICS[state.metric];
+  const box = $("#ranking");
+  if (!metric.sides || !metric.count) {
+    box.hidden = true;
+    return [];
+  }
+  box.hidden = false;
+  const unit = metric.countUnit ?? "people";
+  const top = data.biggestChanges(rows, state.metric, state.side, state.rankBy, TOP);
+  $("#ranking-title").textContent = withPeriods(metric.sides[state.side].rank, meta);
+  for (const button of box.querySelectorAll(".segmented button")) {
+    button.setAttribute("aria-pressed", String(button.dataset.by === state.rankBy));
+    if (button.dataset.by === "people") button.textContent = `In ${unit}`;
+  }
+
+  const byShare = state.rankBy === "share";
+  const sizeOf = (r) => Math.abs(byShare ? r[state.metric] : r[metric.count]);
+  // One decimal more than the map, so a county that lost a few hundred
+  // people out of many shows "−0.3%", not "0%".
+  const shareFmt = { pct0s: "pct1s", pct1s: "pct1s" }[metric.fmt] ?? metric.fmt;
+  const shareText = (r) => format(r[state.metric], shareFmt);
+  const most = Math.max(1e-9, ...top.map(sizeOf));
+  const list = $("#ranking-list");
+  list.replaceChildren();
+  for (const r of top) {
+    const item = node("li");
+    const button = node("button", "rk-row");
+    button.type = "button";
+    // With one state shown, its name after every county would only repeat.
+    const name = node("span", "rk-name", state.st ? r.name.replace(/, [^,]+$/, "") : r.name);
+    const city = mainPlace(r);
+    if (city) name.append(node("small", null, city));
+    const bar = node("span", "rk-bar");
+    const fill = node("span", `rk-fill ${state.side}`);
+    fill.style.width = `${(100 * sizeOf(r)) / most}%`;
+    bar.append(fill);
+    const [main, other] = byShare ? [shareText(r), countText(r[metric.count])] : [countText(r[metric.count]), shareText(r)];
+    const figures = node("span", "rk-figures");
+    figures.append(node("strong", null, main), node("small", null, other));
+    button.append(name, bar, figures);
+    button.addEventListener("click", () => onPick(r.geoid));
+    item.append(button);
+    list.append(item);
+  }
+  $("#ranking-empty").hidden = top.length > 0;
+  $("#ranking-empty").textContent = `No county on your list ${state.side === "gain" ? "gained" : "lost"} ${unit} on this measure.`;
+
+  // What the map circles: the same counties, the circle sized by the ranking.
+  return top.map((r) => ({
+    geoid: r.geoid,
+    size: byShare ? r[state.metric] : r[metric.count],
+    text: byShare ? shareText(r) : countText(r[metric.count]),
+  }));
+}
+
+// ---- downtowns ---------------------------------------------------------------
+
+// The downtowns of a state's main cities, biggest city first, with how
+// crowded each is and how that changed.
+function renderDowntowns(list, years, onShow) {
+  const card = $("#downtown-card");
+  card.hidden = !list.length;
+  if (!list.length) return;
+  const items = list.map((d) => {
+    const box = node("div", "downtown");
+    const head = node("div", "dt-head");
+    const show = node("button", "link-button", "Show");
+    show.type = "button";
+    show.setAttribute("aria-label", `Zoom the map to downtown ${d.city}`);
+    show.addEventListener("click", () => onShow(d.id));
+    head.append(node("span", "dt-dot"), node("strong", null, `Downtown ${d.city}`), show);
+
+    const values = d.people_per_sqmi;
+    const latest = values[values.length - 1];
+    const figure = node("div", "dt-figure", format(latest, "int"));
+    figure.append(node("small", null, ` people per sq mi, ${period(years[years.length - 1])}`));
+    const change = node("div", `dt-change ${d.density_change_sure ? (d.density_change > 0 ? "up" : "down") : "same"}`,
+      d.density_change_sure
+        ? `${format(d.density_change, "pct0s")} since ${period(years[0])}`
+        : `About the same as in ${period(years[0])}`);
+
+    // One bar per survey period, all on one scale.
+    const bars = node("div", "dt-bars");
+    const top = Math.max(...values);
+    values.forEach((v, i) => {
+      const col = node("div", "dt-col");
+      col.title = `${period(years[i])}: ${format(v, "int")} people per square mile`;
+      const room = node("div", "dt-room");
+      const bar = node("div", "dt-bar");
+      bar.style.height = `${Math.max(4, (100 * v) / top)}%`;
+      room.append(bar);
+      col.append(room, node("span", null, period(years[i]).replace(/^20/, "’")));
+      bars.append(col);
+    });
+    box.append(head, figure, change, bars);
+    return box;
+  });
+  $("#downtown-list").replaceChildren(...items);
 }
 
 // ---- place search ----------------------------------------------------------
@@ -238,12 +379,21 @@ async function main() {
   setUpIntro();
   let state = readHash();
 
-  const [counties, states, meta] = await Promise.all([
+  const [counties, states, meta, downtownData] = await Promise.all([
     data.loadCounties(), data.loadStates(), data.loadMeta(),
+    // The page works without the downtowns, so a failure here is not fatal.
+    data.loadDowntowns().catch((error) => {
+      console.error(error);
+      return { years: [], downtowns: [] };
+    }),
   ]);
   const countiesById = new Map(counties.map((c) => [c.geoid, c]));
+  const downtowns = downtownData.downtowns;
 
-  buildControls(states);
+  const setRange = (col, range) => update({ ranges: { ...state.ranges, [col]: range } });
+  const sliders = buildControls(states, counties, setRange);
+  let mapSlider = metricSlider(state.metric, counties, setRange);
+
   const names = $("#county-names");
   for (const c of counties) names.append(new Option(c.name));
   $("#vintage").textContent =
@@ -267,6 +417,10 @@ async function main() {
   });
   setUpSearch(counties, countiesById, select);
 
+  // Arrows are drawn on the gains map everywhere, and on the losses map for
+  // one state or county.
+  const arrowsAvailable = (s) => Boolean(METRICS[s.metric].arrows) && (s.side === "gain" || Boolean(s.st || s.county));
+
   const animations = createAnimations({
     map,
     meta,
@@ -276,9 +430,9 @@ async function main() {
     loadTrends: data.trends,
     // Drawing the moves needs a moving measure on the map, arrows showing.
     onNeedArrows: () => {
-      if (METRICS[state.metric].arrows && !state.hideArrows) return;
+      if (arrowsAvailable(state) && !state.hideArrows) return;
       const metric = METRICS[state.metric].arrows ? state.metric : "net_migration_rate";
-      update({ metric, sort: metric, dir: firstDirection(metric), hideArrows: false });
+      update({ metric, side: "gain", sort: metric, dir: firstDirection(metric), hideArrows: false });
     },
     onArrowsHidden: (hideArrows) => update({ hideArrows }),
   });
@@ -295,6 +449,7 @@ async function main() {
     counties,
     states,
     meta,
+    downtowns: downtownData,
     loadTrends: data.trends,
     loadFlows: data.flows,
     onClose: () => update({ county: "", compare: [] }),
@@ -306,24 +461,31 @@ async function main() {
       }
       $("#map").scrollIntoView({ behavior: "smooth", block: "center" });
     },
+    onShowDowntown: (id) => {
+      map.zoomToDowntown(id);
+      $("#map").scrollIntoView({ behavior: "smooth", block: "center" });
+    },
   });
 
   let shown = {};
 
   function render() {
     writeHash(state);
-    syncControls(state, meta);
+    if (shown.metric !== state.metric) mapSlider = metricSlider(state.metric, counties, setRange);
+    syncControls(state, meta, sliders, mapSlider);
 
-    if (shown.metric !== state.metric) map.setMetric(state.metric);
+    if (shown.metric !== state.metric || shown.side !== state.side) map.setMetric(state.metric, state.side);
+    mapSlider.setColors(map.colorFor);
     if ((shown.hideArrows ?? false) !== state.hideArrows) map.setArrowsHidden(state.hideArrows);
-    animations.syncArrows({ available: Boolean(METRICS[state.metric].arrows), arrowsHidden: state.hideArrows });
+    animations.syncArrows({ available: arrowsAvailable(state), arrowsHidden: state.hideArrows });
 
-    const geoids = data.screen(counties, state.filters, {
+    const geoids = data.screen(counties, state.ranges, {
       state: state.st, sort: state.sort, dir: state.dir, reliableOnly: state.reliable,
     });
+    const rows = geoids.map((g) => countiesById.get(g));
     map.setMatches(geoids.length === counties.length ? null : new Set(geoids));
-    renderSummary(geoids.map((g) => countiesById.get(g)), counties, state.metric);
-    const listed = state.reliable ? data.screen(counties, state.filters, {
+    renderSummary(rows, counties, state.metric);
+    const listed = state.reliable ? data.screen(counties, state.ranges, {
       state: state.st, sort: state.sort, dir: state.dir, reliableOnly: false,
     }) : geoids;
     const rough = listed.filter((g) => countiesById.get(g).low_reliability).length;
@@ -344,13 +506,24 @@ async function main() {
     // Picking a state frames it; leaving a profile returns to the state or country.
     if (!inProfile && (shown.st !== state.st || shown.county)) map.focusState(state.st);
 
+    map.setHighlights(renderRanking(rows, state, meta, select));
+
+    // A picked state's downtowns; with no state picked, the open county's own.
+    const here = state.st ? downtowns.filter((d) => d.state_fips === state.st)
+      : downtowns.filter((d) => d.county_geoid === state.county);
+    map.setDowntowns(here);
+    renderDowntowns(state.st ? here : [], downtownData.years, (id) => {
+      map.zoomToDowntown(id);
+      $("#map").scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+
     if (inProfile && (shown.county !== state.county || shown.compare !== state.compare.join())) {
       profile.render(state.county, state.compare);
       $("#profile").scrollIntoView({ behavior: "smooth", block: shown.county === undefined ? "start" : "nearest" });
     }
 
-    shown = { metric: state.metric, st: state.st, county: state.county, compare: state.compare.join(),
-      hideArrows: state.hideArrows };
+    shown = { metric: state.metric, side: state.side, st: state.st, county: state.county,
+      compare: state.compare.join(), hideArrows: state.hideArrows };
   }
 
   function update(patch) {
@@ -363,21 +536,15 @@ async function main() {
     update({ metric: e.target.value, sort: e.target.value, dir: firstDirection(e.target.value) }));
   $("#state").addEventListener("change", (e) => update({ st: e.target.value, county: "", compare: [] }));
   $("#reliable").addEventListener("change", (e) => update({ reliable: e.target.checked }));
-
-  for (const f of FILTERS) {
-    let timer;
-    // Apply while typing, after a short pause, so there is no need to press Enter.
-    $(`#f-${f.key}`).addEventListener("input", (e) => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        const value = parseFloat(e.target.value);
-        update({ filters: { ...state.filters, [f.key]: Number.isFinite(value) ? value : null } });
-      }, 200);
-    });
+  for (const button of document.querySelectorAll("#side-switch button")) {
+    button.addEventListener("click", () => update({ side: button.dataset.side }));
+  }
+  for (const button of document.querySelectorAll("#ranking .segmented button")) {
+    button.addEventListener("click", () => update({ rankBy: button.dataset.by }));
   }
   $("#reset").addEventListener("click", () => {
     document.activeElement?.blur();
-    update({ filters: { ...DEFAULT_FILTERS }, st: "", reliable: false,
+    update({ ranges: { ...DEFAULT_RANGES }, st: "", reliable: false,
       sort: state.metric, dir: firstDirection(state.metric), county: "", compare: [] });
   });
   $("#metric-more").addEventListener("click", (e) => {

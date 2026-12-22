@@ -187,7 +187,7 @@
     "kicker": "Migration",
     "headline": "More people moved from {top_from} to {top_to} than between any other two states",
     "body": "Comparing the addresses on tax returns filed from {y0} to {y1}, the IRS counted {top_there:int} people moving from {top_from} to {top_to} and {top_back:int} moving the other way, so {top_net:int} more went to {top_to}. Of the ten biggest moves like this, {from_ca_ny:int} leave California or New York and {to_tx_fl:int} end in Texas or Florida.",
-    "sql": "WITH f AS ( SELECT a.name AS from_name, b.name AS to_name, f.*, row_number() OVER (ORDER BY f.net DESC) AS r FROM state_flows f JOIN state_latest a ON a.state_fips = f.from_state JOIN state_latest b ON b.state_fips = f.to_state ), top AS (SELECT * FROM f WHERE r <= 10), y AS (SELECT min(year) - 1 AS y0, max(year) AS y1 FROM irs_state_flows) SELECT t.from_name AS top_from, t.to_name AS top_to, t.people_there AS top_there, t.people_back AS top_back, t.net AS top_net, (SELECT count(*) FROM top WHERE from_name IN ('California', 'New York')) AS from_ca_ny, (SELECT count(*) FROM top WHERE to_name IN ('Texas', 'Florida')) AS to_tx_fl, (SELECT sum(people_there + people_back) FROM f) AS all_movers, y.y0, y.y1, (t.r = 1 AND t.people_back > 0.4 * t.people_there AND (SELECT count(*) FROM top WHERE from_name IN ('California', 'New York')) >= 8 AND (SELECT count(*) FROM top WHERE to_name IN ('Texas', 'Florida')) >= 4) AS holds FROM f t, y WHERE t.r = 1",
+    "sql": "WITH f AS ( SELECT a.name AS from_name, b.name AS to_name, f.*, row_number() OVER (ORDER BY f.net DESC) AS r FROM state_flows f JOIN state_latest a ON a.state_fips = f.from_state JOIN state_latest b ON b.state_fips = f.to_state ), top AS (SELECT * FROM f WHERE r <= 10), y AS (SELECT min(year) - 1 AS y0, max(year) AS y1 FROM irs_county_flows) SELECT t.from_name AS top_from, t.to_name AS top_to, t.people_there AS top_there, t.people_back AS top_back, t.net AS top_net, (SELECT count(*) FROM top WHERE from_name IN ('California', 'New York')) AS from_ca_ny, (SELECT count(*) FROM top WHERE to_name IN ('Texas', 'Florida')) AS to_tx_fl, (SELECT sum(people_there + people_back) FROM f) AS all_movers, y.y0, y.y1, (t.r = 1 AND t.people_back > 0.4 * t.people_there AND (SELECT count(*) FROM top WHERE from_name IN ('California', 'New York')) >= 8 AND (SELECT count(*) FROM top WHERE to_name IN ('Texas', 'Florida')) >= 4) AS holds FROM f t, y WHERE t.r = 1",
     "chart": {
       "type": "bars",
       "fmt": "int",
@@ -197,5 +197,52 @@
       "source": "irs"
     },
     "detail": "These are net moves: one way minus the other. Far more people moved than the differences suggest: {all_movers:int} people moved from one state to another over these two years. The IRS only sees people on a tax return, so it misses many students, retirees and people with low incomes who don't file. To see one state's moves on the map, color it by net migration and pick the state."
+  },
+  {
+    "id": "biggest-population-losses",
+    "kicker": "Population",
+    "headline": "{top_county}, home to {top_city}, lost more people than any other county",
+    "body": "Comparing the {first_period} and {last_period} surveys, {shrank:int} of the {n:int} counties with at least {min_pop:int} people now have fewer people. {top_county}, {top_state}, lost the most: {top_loss:int} people. The places losing people are poorer and have more empty homes. In the typical county that shrank, {lose_poverty:pct0} of people lived in poverty and {lose_vacant:pct0} of homes stood empty; where the population grew, {gain_poverty:pct0} and {gain_vacant:pct0}. Home values in shrinking counties rose {lose_value:pct0} after inflation, against {gain_value:pct0} in growing ones.",
+    "sql": "WITH c AS (SELECT * FROM county_latest WHERE population >= 50000 AND population_change IS NOT NULL), r AS (SELECT county_name, state_name, main_place, -population_change AS lost, -population_growth AS lost_share, population, row_number() OVER (ORDER BY population_change, geoid) AS k, row_number() OVER (ORDER BY population_growth, geoid) AS ks FROM c), g AS (SELECT population_change < 0 AS losing, median(poverty_rate) AS poor, median(vacancy_rate) AS vacant, median(real_home_value_growth) AS value FROM c WHERE population_change <> 0 GROUP BY 1), p AS (SELECT min(trend_from_year) AS y0, max(year) AS y1 FROM c) SELECT 50000 AS min_pop, (SELECT count(*) FROM c) AS n, (SELECT count(*) FROM c WHERE population_change < 0) AS shrank, t.county_name AS top_county, t.state_name AS top_state, t.main_place AS top_city, t.lost AS top_loss, la.lost AS la_loss, la.lost_share AS la_share, la.population AS la_pop, la.k AS la_rank, s.county_name AS steep_county, s.state_name AS steep_state, s.main_place AS steep_city, s.lost_share AS steep_share, lo.poor AS lose_poverty, hi.poor AS gain_poverty, lo.vacant AS lose_vacant, hi.vacant AS gain_vacant, lo.value AS lose_value, hi.value AS gain_value, CAST(p.y0 - 4 AS VARCHAR) || '–' || CAST(p.y0 % 100 AS VARCHAR) AS first_period, CAST(p.y1 - 4 AS VARCHAR) || '–' || CAST(p.y1 % 100 AS VARCHAR) AS last_period, (t.county_name LIKE '% County' AND t.main_place IS NOT NULL AND s.main_place IS NOT NULL AND la.k <= 5 AND la.lost_share < 0.01 AND s.k > 10 AND lo.poor > hi.poor + 0.02 AND lo.vacant > hi.vacant + 0.02 AND lo.value < hi.value - 0.05) AS holds FROM r t, r la, r s, g lo, g hi, p WHERE t.k = 1 AND la.county_name = 'Los Angeles County' AND la.state_name = 'California' AND s.ks = 1 AND lo.losing AND NOT hi.losing",
+    "chart": {
+      "type": "bars",
+      "fmt": "int",
+      "tone": "loss",
+      "title": "The ten counties that lost the most people, {first_period} to {last_period}",
+      "subtitle": "People lost, with each county's biggest city and the share of its people it lost",
+      "sql": "SELECT county_name || ', ' || state_name AS label, -population_change AS value, main_place || ' · ' || printf('%.1f', -100 * population_growth) || '% of its people' AS sub FROM county_latest WHERE population >= 50000 AND population_change IS NOT NULL ORDER BY population_change, geoid LIMIT 10",
+      "source": "acs-trend"
+    },
+    "detail": "Counting people favors big counties. Los Angeles County lost {la_loss:int} people, but that is only {la_share:pct1} of its {la_pop:int}. By share, the steepest fall was in {steep_county}, {steep_state}, home to {steep_city}, which lost {steep_share:pct0} of its people. Empty homes include holiday homes, and the survey counts where people live, not why they left. A county can lose people while its downtown fills up: see the next finding. In the screener, color the map by population change and pick “Where population fell” to see the biggest losses circled."
+  },
+  {
+    "id": "downtowns-filling-up",
+    "kicker": "Downtowns",
+    "headline": "Most downtowns are filling up: {grew:int} of the {n:int} we measured are more crowded than in {first_period}",
+    "body": "We took each state's biggest city and the main city of every metro area with at least a million people, {n:int} cities in all, and counted the people living within a mile of each city's center in every five-year survey. From {first_period} to {last_period}, the number of people per square mile there rose by more than the survey's margin of error in {grew:int} of them and fell in {fell:int}. In the typical downtown it rose {median_change:pct0}, and in {top_city} it more than doubled.",
+    "sql": "WITH d AS (SELECT d.*, c.population_change AS county_change FROM downtown_latest d LEFT JOIN county_latest c ON c.geoid = d.county_geoid), s AS (SELECT * FROM d WHERE county_change < 0 AND density_change_sure AND density_change > 0), t AS (SELECT city, density_change, row_number() OVER (ORDER BY density_change DESC) AS k FROM d), p AS (SELECT min(first_year) AS y0, max(latest_year) AS y1 FROM d) SELECT (SELECT count(*) FROM d) AS n, (SELECT count(*) FROM d WHERE density_change_sure AND density_change > 0) AS grew, (SELECT count(*) FROM d WHERE density_change_sure AND density_change < 0) AS fell, (SELECT median(density_change) FROM d) AS median_change, t.city AS top_city, t.density_change AS top_change, (SELECT count(*) FROM d WHERE county_change < 0) AS n_shrinking, (SELECT count(*) FROM s) AS shrinking_grew, regexp_replace((SELECT string_agg(city, ', ' ORDER BY county_change) FROM s), ', ([^,]+)$', ' and \\1') AS shrinking_grew_names, CAST(p.y0 - 4 AS VARCHAR) || '–' || CAST(p.y0 % 100 AS VARCHAR) AS first_period, CAST(p.y1 - 4 AS VARCHAR) || '–' || CAST(p.y1 % 100 AS VARCHAR) AS last_period, ((SELECT count(*) FROM d WHERE density_change_sure AND density_change > 0) > 0.6 * (SELECT count(*) FROM d) AND (SELECT count(*) FROM d WHERE density_change_sure AND density_change < 0) BETWEEN 1 AND 9 AND (SELECT median(density_change) FROM d) > 0.05 AND t.density_change > 1 AND (SELECT count(*) FROM s) >= 3 AND (SELECT min(metro_population) FROM d WHERE metro IS NOT NULL) >= 1000000 AND (SELECT count(*) FROM d WHERE city = 'Virginia Beach' AND biggest_in_state) = 1 AND (SELECT count(*) FROM d WHERE county_geoid IS NULL) = 0) AS holds FROM t, p WHERE t.k = 1",
+    "chart": {
+      "type": "strip",
+      "fmt": "pct0s",
+      "title": "Change in people per square mile within a mile of downtown, {first_period} to {last_period}",
+      "subtitle": "{n:int} downtowns; gray dots changed by less than the survey's margin of error",
+      "groups": {
+        "rose": {
+          "label": "Rose",
+          "tone": "gain"
+        },
+        "fell": {
+          "label": "Fell",
+          "tone": "loss"
+        },
+        "unclear": {
+          "label": "Too small a change to be sure",
+          "tone": "quiet"
+        }
+      },
+      "sql": "WITH d AS (SELECT *, count(*) OVER (PARTITION BY city) AS same_name, row_number() OVER (ORDER BY density_change DESC) AS up, row_number() OVER (ORDER BY density_change) AS down, row_number() OVER (ORDER BY city_population DESC) AS big FROM downtown_latest) SELECT city || CASE WHEN same_name > 1 THEN ' (' || state_name || ')' ELSE '' END AS label, density_change AS value, (up <= 3 OR big <= 3 OR (down <= 3 AND density_change_sure AND density_change < 0)) AS labelled, CASE WHEN NOT density_change_sure THEN 'unclear' WHEN density_change > 0 THEN 'rose' ELSE 'fell' END AS grp FROM d ORDER BY density_change",
+      "source": "downtowns"
+    },
+    "detail": "Downtowns are growing even where the county around them is shrinking. Of the {n_shrinking:int} downtowns whose county lost people, {shrinking_grew:int} still grew more crowded: {shrinking_grew_names}. A circle a mile around the center is only a rough stand-in for downtown: in some cities it takes in water or quiet neighborhoods, and in Virginia Beach, which has no traditional downtown, it is centered on the oceanfront. The survey counts people at home, not the people who work or visit there. In the screener, pick a state to see its downtowns."
   }
 ]

@@ -3,8 +3,8 @@
 // container's width, so text stays the same size on a phone and a desktop.
 //
 // Row shapes, by type:
-//   bars     { label, value, sub }
-//   strip    { label, value, labelled }
+//   bars     { label, value, sub }            spec.tone: "loss" for red bars
+//   strip    { label, value, labelled, grp }  spec.groups: { grp: { label, tone } }
 //   range    { label, lo, hi, mid, lo_name, hi_name }
 //   scatter  { x, y, grp, name, labelled }
 //   lines    { x, series, y }
@@ -13,6 +13,8 @@ import { format } from "./metrics.js";
 const SVG = "http://www.w3.org/2000/svg";
 const SERIES = ["var(--series-1)", "var(--series-2)", "var(--series-3)"];
 const QUIET = "var(--quiet)";
+// Colours a chart can ask for by name: the screener's gain and loss colours.
+const TONES = { gain: "var(--gain)", loss: "var(--loss)", quiet: QUIET, series: SERIES[0] };
 
 function svgEl(name, attrs = {}, text) {
   const node = document.createElementNS(SVG, name);
@@ -106,7 +108,8 @@ function bars(container, spec, width) {
   const height = top + rows.length * rowHeight;
   const { svg, plot, tip } = frame(container, width, height, spec.title);
   const max = Math.max(...rows.map((r) => r.value));
-  const valueRoom = 56;
+  // Room after the longest bar for its number, in bold.
+  const valueRoom = Math.max(...rows.map((r) => textWidth(format(r.value, spec.fmt), 14))) + 14;
   const x = linear(0, max, 0, width - valueRoom);
 
   rows.forEach((row, i) => {
@@ -118,7 +121,7 @@ function bars(container, spec, width) {
     const w = Math.max(2, x(row.value));
     // Square at the baseline, rounded at the data end.
     svg.append(svgEl("path", {
-      class: "rc-bar", fill: SERIES[0],
+      class: "rc-bar", fill: TONES[spec.tone ?? "series"],
       d: `M0,${y + 22} h${w - 4} a4,4 0 0 1 4,4 v8 a4,4 0 0 1 -4,4 h${-(w - 4)} z`,
     }));
     svg.append(svgEl("text", { class: "rc-value", x: w + 8, y: y + 35 }, format(row.value, spec.fmt)));
@@ -137,9 +140,13 @@ function bars(container, spec, width) {
 
 function strip(container, spec, width) {
   const rows = [...spec.rows].sort((a, b) => a.value - b.value);
+  const groups = spec.groups;
+  if (groups) legend(container, Object.values(groups).map((g) => ({ label: g.label, color: TONES[g.tone] })));
+  const colorOf = (row) => (groups ? TONES[groups[row.grp].tone] : SERIES[0]);
   const margin = { left: 22, right: 26 };
-  const ticks = niceTicks(0, Math.max(...rows.map((r) => r.value)), width < 480 ? 4 : 6);
-  const x = linear(0, ticks[ticks.length - 1], margin.left, width - margin.right);
+  const values = rows.map((r) => r.value);
+  const ticks = niceTicks(Math.min(0, ...values), Math.max(...values), width < 480 ? 4 : 6);
+  const x = linear(ticks[0], ticks[ticks.length - 1], margin.left, width - margin.right);
   const radius = 5.5;
 
   // Labels sit above the dots, on as many levels as it takes not to collide.
@@ -154,43 +161,48 @@ function strip(container, spec, width) {
     (levels[level] ??= []).push({ cx, w });
     Object.assign(row, { text, cx, level });
   }
+  // Dots that would overlap are nudged up or down, nearest free slot first,
+  // as far as it takes; the band is then made tall enough for them all.
+  const placed = [];
+  const slots = [0];
+  for (let k = 1; k <= rows.length; k++) slots.push(-12 * k, 12 * k);
+  for (const row of rows) {
+    const cx = x(row.value);
+    const dy = slots.find((d) => !placed.some((p) => Math.hypot(p.cx - cx, p.dy - d) < radius * 2 + 1));
+    placed.push({ cx, dy });
+    Object.assign(row, { px: cx, dy });
+  }
+  const reach = Math.max(...placed.map((p) => Math.abs(p.dy)));
   const labelSpace = levels.length * 18 + 10;
-  const swarm = 84;
+  const swarm = Math.max(84, 2 * (reach + radius) + 16);
   const axisY = labelSpace + swarm;
   const height = axisY + 26;
   const { svg, plot, tip } = frame(container, width, height, spec.title);
+  for (const row of rows) row.py = labelSpace + swarm / 2 + row.dy;
 
   svg.append(svgEl("line", { class: "rc-axis", x1: margin.left, x2: width - margin.right, y1: axisY, y2: axisY }));
   for (const tick of ticks) {
     svg.append(svgEl("line", { class: "rc-grid", x1: x(tick), x2: x(tick), y1: labelSpace, y2: axisY }));
     svg.append(svgEl("text", { class: "rc-tick", x: x(tick), y: axisY + 16, "text-anchor": "middle" }, format(tick, spec.axis_fmt ?? spec.fmt)));
   }
+  if (ticks[0] < 0) svg.append(svgEl("line", { class: "rc-axis", x1: x(0), x2: x(0), y1: labelSpace, y2: axisY }));
 
-  // Dots that would overlap are nudged up or down, nearest free slot first.
-  const placed = [];
-  const centre = labelSpace + swarm / 2;
-  for (const row of rows) {
-    const cx = x(row.value);
-    let cy = centre;
-    for (const offset of [0, -12, 12, -24, 24, -36, 36]) {
-      cy = centre + offset;
-      if (!placed.some((p) => Math.hypot(p.cx - cx, p.cy - cy) < radius * 2 + 1)) break;
-    }
-    placed.push({ cx, cy });
-    Object.assign(row, { px: cx, py: cy });
-  }
-
+  // Every leader line first, then every label, so no line crosses a label.
+  const labelY = (row) => labelSpace - 8 - row.level * 18;
   for (const row of labelled) {
-    const y = labelSpace - 8 - row.level * 18;
-    svg.append(svgEl("line", { class: "rc-leader", x1: row.px, x2: row.px, y1: y + 4, y2: row.py - radius - 2 }));
-    svg.append(svgEl("text", { class: "rc-label rc-halo", x: row.cx, y, "text-anchor": "middle" }, row.text));
+    svg.append(svgEl("line", { class: "rc-leader", x1: row.px, x2: row.px, y1: labelY(row) + 4, y2: row.py - radius - 2 }));
+  }
+  for (const row of labelled) {
+    svg.append(svgEl("text", { class: "rc-label rc-halo", x: row.cx, y: labelY(row), "text-anchor": "middle" }, row.text));
   }
   for (const row of rows) {
     const dot = svgEl("circle", {
-      class: "rc-dot", cx: row.px, cy: row.py, r: radius, fill: SERIES[0],
-      "fill-opacity": row.labelled ? 1 : 0.42, tabindex: 0,
+      class: "rc-dot", cx: row.px, cy: row.py, r: radius, fill: colorOf(row),
+      "fill-opacity": row.labelled ? 1 : groups ? 0.72 : 0.42, tabindex: 0,
     });
-    const show = () => tip.show(row.px, row.py, [[format(row.value, spec.fmt), row.label]]);
+    const lines = [[format(row.value, spec.fmt), row.label]];
+    if (groups) lines.push([null, groups[row.grp].label, colorOf(row)]);
+    const show = () => tip.show(row.px, row.py, lines);
     dot.addEventListener("pointermove", show);
     dot.addEventListener("focus", show);
     dot.addEventListener("pointerleave", tip.hide);

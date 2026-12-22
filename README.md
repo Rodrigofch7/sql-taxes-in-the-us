@@ -7,7 +7,10 @@
 A free website that compares every county in the US on property tax, rents, home prices,
 jobs, who is moving in and out, and new building, using only public government data. It opens
 on a map of where Americans are moving, with arrows as thick as the moves are big, and it can
-draw the biggest moves one at a time or play movies of the map changing over the years.
+draw the biggest moves one at a time or play movies of the map changing over the years. Gains
+and losses get separate maps, the counties that gained or lost the most are circled and ranked,
+every measure has a slider to narrow the list, and each state shows how crowded the downtowns of
+its main cities are getting.
 
 ## What is this, in plain English?
 
@@ -34,7 +37,7 @@ and the tax figures are what homeowners pay, which is often less than a landlord
 
 | Page | What you get |
 |---|---|
-| [Screener](https://rodrigofch7.github.io/sql-taxes-in-the-us/) | A map of every county with arrows for where people moved, movies of the years going by, filters to narrow the list, a sortable table, and a profile for each county with a neighborhood-level map |
+| [Screener](https://rodrigofch7.github.io/sql-taxes-in-the-us/) | A map of every county with arrows for where people moved, separate maps for gains and losses with the biggest circled, movies of the years going by, a slider for every measure, the downtowns of each state's main cities, a sortable table, and a profile for each county with a neighborhood-level map |
 | [Findings](https://rodrigofch7.github.io/sql-taxes-in-the-us/findings.html) | Short, illustrated takeaways from the data, such as why a big tax bill does not always mean a high tax rate, and whether movers head for lower property tax |
 | [How it works](https://rodrigofch7.github.io/sql-taxes-in-the-us/methods.html) | What every number means, with worked examples, where the data comes from, and the ways it can mislead you |
 
@@ -54,6 +57,7 @@ and the tax figures are what homeowners pay, which is often less than a landlord
 | Jobs per 100 residents | How many people work in the county for every 100 who live there | People whose job is in the county ÷ residents × 100 |
 | Job growth, unemployment rate | How the number of people working there changed since 2008–12, and the share of people looking for work who have none | From the same Census survey as the housing figures |
 | Biggest city, metro area | The place where most of the county's people live, and the metro area it belongs to | Census population estimates for each city or town, counting only the part inside the county |
+| Downtown people per square mile | How crowded the center of each state's biggest city, and of the main city of every metro area of a million or more, is getting | People living within one mile of the city's center ÷ the land in that circle, from the survey's census tract figures, in each of the four survey periods |
 
 The movies under the map step through the years: Moves between states, 2011 to 2024 (IRS);
 Who gained and lost people, 2011 to 2025, and moves within the US only (Census estimates);
@@ -116,9 +120,10 @@ uv run python code/fetch_cpi.py           # inflation index
 uv run python code/fetch_geometry.py      # county and tract boundaries
 uv run python code/fetch_places.py        # each county's cities and towns, and its metro area
 uv run python code/fetch_migration.py     # Census migration estimates and IRS moves, back to 2010
+uv run python code/fetch_downtowns.py     # city centers and the tracts within a mile of each, about 4 minutes
 uv run python code/build_db.py            # data/processed/acs.duckdb
 uv run pytest                             # checks on the data, the findings and the page wording
-uv run python code/export_web.py          # web/data/
+uv run python code/export_web.py          # web/data/ and docs/findings.md
 ```
 
 To look at the site locally: `cd web && uv run python -m http.server 8765`, then open
@@ -152,6 +157,9 @@ duckdb data/processed/acs.duckdb
 | `county_flows` | Each county's ten biggest moves to or from another county, from IRS data |
 | `state_flows` | Net moves between each pair of states, from IRS data |
 | `movie_migration`, `movie_permits`, `movie_state_moves`, `movie_state_rate` | One row per place and year, for the map's movies |
+| `downtowns`, `downtown_tracts` | The 77 downtown centers, and the share of each census tract inside each one's one-mile circle |
+| `downtown_density` | People and homes per square mile of land within each circle, per survey period, with margins of error |
+| `downtown_latest` | One row per downtown: its density now and in 2008–12, and whether the change is bigger than the margin of error |
 
 Measures and flags are defined in `sql/schema.sql`; the app's tables in `sql/marts.sql`.
 Column names use the technical terms (`effective_tax_rate_agg` is the property tax rate,
@@ -164,7 +172,8 @@ explanation people see on the site.
 code/   fetchers, database build, web export, findings builder
 sql/    schema.sql (views), marts.sql (app tables), analysis.sql (example queries)
 web/    the static app; web/data/ is generated and not checked in
-tests/  checks on the built database
+docs/   findings.md, the queries behind the Findings page (generated)
+tests/  checks on the built database and the web app
 data/   raw downloads and the DuckDB file (not checked in), plus the CPI table,
         the list of county changes and the written findings
 ```
@@ -176,6 +185,9 @@ explanation above the chart, a note below it, one SQL query, and a chart with it
 Every number and place name in the text is a placeholder filled from the query, and the query's
 `holds` column says whether the claim is still true. The export and the tests fail if any
 finding stops holding, so the page cannot go stale quietly.
+
+The site shows the findings without their SQL. The export writes every finding with both of
+its queries, formatted for reading, to [docs/findings.md](docs/findings.md).
 
 ```bash
 uv run python code/findings.py   # print the findings as they will be published
@@ -192,7 +204,10 @@ and merges their answers into one memo. What to build next, as agreed by the pan
 
 - US Census Bureau: American Community Survey 5-year estimates (2008–12, 2012–16, 2016–20 and
   2020–24), Building Permits Survey, Vintage 2025 population estimates (county migration, city
-  and town populations, metro areas), 2024 Gazetteer place file, cartographic boundary files.
+  and town populations, metro areas), 2024 Gazetteer place file, cartographic boundary files
+  (counties, and census tracts for 2019, 2020 and 2024).
+- US Geological Survey: Geographic Names Information System, populated places, for city centers;
+  OpenStreetMap for the location of Chicago City Hall.
 - Office of Management and Budget: metro and micro area delineation, July 2023.
 - US Census Bureau: Vintage 2020 county population estimates, 2010 to 2020, for the movies.
 - Internal Revenue Service, Statistics of Income: US population migration data, county files for

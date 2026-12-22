@@ -1,6 +1,6 @@
 // Loads the exported tables and answers the app's questions about them.
 // Everything is small enough to filter and sort in plain JavaScript.
-import { FILTERS, METRICS } from "./metrics.js";
+import { METRICS } from "./metrics.js";
 
 const dataUrl = (path) => new URL(`data/${path}`, document.baseURI).href;
 
@@ -24,19 +24,23 @@ export const loadCounties = () => table("county_latest.json");
 export const loadStates = () => table("state_latest.json");
 export const loadMeta = () => fetchJson("meta.json");
 
+// How crowded the centres of the main cities are, period by period: each
+// state's biggest city and the main city of every metro of a million or more.
+// { years, downtowns: [{ id, state_fips, city, lat, lon, people_per_sqmi: [...] }] }.
+export const loadDowntowns = () => fetchJson("downtowns.json");
+
 // Geoids of the counties passing the screener, in sorted order.
-//   filters   { [FILTERS key]: number in display units }; missing or null = no bound
+//   ranges    { [metric]: [lowest, highest] } in the data's own units; a null
+//             end, or a missing range, means no bound
 //   options   { state, sort, dir, reliableOnly }
-// A county with no figure for a filtered measure does not pass that filter.
-export function screen(counties, filters, { state, sort, dir, reliableOnly }) {
+// A county with no figure for a narrowed measure does not pass.
+export function screen(counties, ranges, { state, sort, dir, reliableOnly }) {
   const tests = [];
-  for (const f of FILTERS) {
-    const value = filters[f.key];
-    if (value === undefined || value === null || Number.isNaN(value)) continue;
-    const bound = value * f.scale;
-    tests.push(f.op === "<="
-      ? (row) => row[f.col] != null && row[f.col] <= bound
-      : (row) => row[f.col] != null && row[f.col] >= bound);
+  for (const [col, [lo, hi] = []] of Object.entries(ranges)) {
+    const hasLo = Number.isFinite(lo);
+    const hasHi = Number.isFinite(hi);
+    if (!hasLo && !hasHi) continue;
+    tests.push((row) => row[col] != null && (!hasLo || row[col] >= lo) && (!hasHi || row[col] <= hi));
   }
   if (state) tests.push((row) => row.state_fips === state);
   if (reliableOnly) tests.push((row) => !row.low_reliability);
@@ -54,6 +58,20 @@ export function screen(counties, filters, { state, sort, dir, reliableOnly }) {
     .filter((row) => tests.every((test) => test(row)))
     .sort(compare)
     .map((row) => row.geoid);
+}
+
+// The counties among `rows` that gained (side "gain") or lost ("loss") the
+// most on a two-sided measure, biggest first: in people or jobs (rankBy
+// "people", using the measure's count column) or as a share ("share").
+export function biggestChanges(rows, metricKey, side, rankBy, limit = 10) {
+  const metric = METRICS[metricKey];
+  const sign = side === "gain" ? 1 : -1;
+  const key = rankBy === "share" ? metricKey : metric.count;
+  return rows
+    .filter((r) => r[metric.count] != null && r[metricKey] != null
+      && sign * r[metric.count] > 0 && sign * r[metricKey] > 0)
+    .sort((a, b) => sign * (b[key] - a[key]) || a.name.localeCompare(b.name))
+    .slice(0, limit);
 }
 
 let trendsByGeoid;

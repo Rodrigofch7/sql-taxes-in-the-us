@@ -7,11 +7,13 @@ Usage:
 Produces data/processed/acs.duckdb containing:
   - base tables   acs_state / acs_county / acs_tract   (raw measures, renamed)
                   permits_county, cpi, pep_migration, pep_migration_2010s,
-                  irs_county_flows, irs_state_flows, places_county, cbsa_county
+                  irs_county_flows, irs_state_flows, places_county, cbsa_county,
+                  downtowns, downtown_tracts
   - views         state / county / tract               (+ derived metrics and
                                                          flags, sql/schema.sql)
   - marts         state_latest / county_latest / county_trend / tract_latest,
                   migration / main_place / county_flows / state_flows,
+                  downtown_density / downtown_latest,
                   movie_* (one row per place and year, for the map's movies)
                                                         (what the web app reads,
                                                          sql/marts.sql)
@@ -38,6 +40,8 @@ DOWNLOADS = {
     "irs_state_flows": (f"{RAW_DIR}/irs_state_flows.parquet", "fetch_migration.py"),
     "places_county": (f"{RAW_DIR}/places_county.parquet", "fetch_places.py"),
     "cbsa_county": (f"{RAW_DIR}/cbsa_county.parquet", "fetch_places.py"),
+    "downtowns": (f"{RAW_DIR}/downtowns.parquet", "fetch_downtowns.py"),
+    "downtown_tracts": (f"{RAW_DIR}/downtown_tracts.parquet", "fetch_downtowns.py"),
 }
 SQL_FILES = ["sql/schema.sql", "sql/marts.sql"]
 

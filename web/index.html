@@ -30,9 +30,10 @@
         <button type="button" id="intro-close">Got it</button>
       </div>
       <p class="intro-lede">
-        Each arrow is people moving from one state to another: the thicker the arrow, the more
-        people. Press <strong>Draw the biggest moves one by one</strong> under the map, or click
-        any county to see what it is like to live and own a home there.
+        The map shows where more people arrived than left. Each arrow is people moving from one
+        state to another: the thicker the arrow, the more people. Switch to
+        <strong>Where more people left</strong> above the map to see the other side, or click any
+        county to see what it is like to live and own a home there.
       </p>
       <details class="intro-more">
         <summary>More about this site</summary>
@@ -44,7 +45,8 @@
         </p>
         <ul class="intro-steps">
           <li><strong>Color the map by something else</strong> with "Color the map by", on the left.</li>
-          <li><strong>Narrow the list</strong> of counties with filters, such as a minimum population.</li>
+          <li><strong>Narrow the list</strong> by dragging the sliders, for example to bigger counties only.</li>
+          <li><strong>Pick a state</strong> to see how crowded the downtowns of its main cities are getting.</li>
           <li><strong>Watch it change:</strong> pick a movie under the map to see the years go by.</li>
         </ul>
         <p class="intro-warning">
@@ -74,6 +76,7 @@
         <p class="hint metric-note"><span id="metric-note"></span>
           <button type="button" class="link-button" id="metric-more" aria-expanded="false" hidden>More</button>
           <span id="metric-note-rest" hidden></span></p>
+        <div id="metric-range" class="metric-range"></div>
         <p class="caveat" id="tax-caveat" hidden>
           <strong>Heads up:</strong> the tax figures are what homeowners pay. A landlord or new buyer
           often pays more: around twice as much or more in Alabama and South Carolina, and noticeably
@@ -83,6 +86,12 @@
           <span>Show one state</span>
           <select id="state"></select>
         </label>
+        <div class="downtown-card" id="downtown-card" hidden>
+          <div class="dt-kicker">How crowded the downtowns are getting</div>
+          <p class="hint">People living within a mile of each main city's center, per square mile of
+            land. <a href="methods.html#downtowns">How we measure</a></p>
+          <div id="downtown-list"></div>
+        </div>
       </section>
 
       <section>
@@ -92,9 +101,9 @@
             <span class="filter-status" id="filter-count"></span>
           </summary>
           <div class="section-head filters-head">
-            <p class="hint filter-intro">Type a number to keep only the counties that pass. Empty boxes are
-              ignored. To start, the list shows counties with at least 50,000 people, where the survey
-              numbers are more reliable.</p>
+            <p class="hint filter-intro">Drag either end of a slider to keep only the counties in
+              between. Each step moves past about the same number of counties. To start, the list
+              shows counties with at least 50,000 people, where the survey numbers are more reliable.</p>
             <button type="button" id="reset">Reset</button>
           </div>
           <div id="filters"></div>
@@ -110,6 +119,11 @@
 
     <main class="content">
       <p id="status" class="status" role="status">Loading data…</p>
+
+      <div class="side-switch" id="side-switch" role="group" aria-label="Which side to map" hidden>
+        <button type="button" data-side="gain" aria-pressed="true"><span class="side-dot gain"></span><span class="side-text"></span></button>
+        <button type="button" data-side="loss" aria-pressed="false"><span class="side-dot loss"></span><span class="side-text"></span></button>
+      </div>
 
       <section class="map-card" aria-label="Map">
         <div id="map"></div>
@@ -136,6 +150,19 @@
           <input type="range" id="movie-frame" min="0" max="0" value="0" step="1" aria-label="Year shown">
           <button type="button" id="movie-close">Stop the movie</button>
         </div>
+      </section>
+
+      <section class="card ranking" id="ranking" aria-labelledby="ranking-title" hidden>
+        <div class="ranking-head">
+          <h2 id="ranking-title"></h2>
+          <div class="segmented" role="group" aria-label="Rank by">
+            <button type="button" data-by="people" aria-pressed="true">In people</button>
+            <button type="button" data-by="share" aria-pressed="false">As a share</button>
+          </div>
+        </div>
+        <ol class="ranking-list" id="ranking-list"></ol>
+        <p class="hint" id="ranking-empty" hidden></p>
+        <p class="hint">From the counties on your list. Click one to open it.</p>
       </section>
 
       <section class="card" id="results-panel">

@@ -31,6 +31,8 @@ function sourceLine(codes, meta) {
     pep: `US Census Bureau, Vintage ${meta.migration_years[1]} population estimates, ` +
       `July ${meta.migration_years[0]} to July ${meta.migration_years[1]}`,
     irs: `IRS Statistics of Income, migration data from tax returns filed ${meta.irs_years[0]}–${meta.irs_years[1]}`,
+    downtowns: `US Census Bureau, American Community Survey ${period(meta.first_year)} to ${period(meta.latest_year)} ` +
+      "by census tract, and cartographic boundary files; US Geological Survey, Geographic Names Information System",
   };
   const parts = (codes ?? "acs-latest").split("+").map((code) => {
     if (!names[code]) throw new Error(`Unknown chart source: ${code}`);
@@ -65,9 +67,6 @@ async function main() {
 
     if (finding.detail) story.append(node("p", "detail", finding.detail));
 
-    const details = node("details", "method");
-    details.append(node("summary", null, "Show the database query behind this finding"), node("pre", null, finding.sql));
-    story.append(details);
     list.append(story);
 
     const item = node("li");

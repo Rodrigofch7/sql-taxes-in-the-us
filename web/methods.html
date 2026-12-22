@@ -35,8 +35,10 @@
         <li><a href="#short">The short version</a></li>
         <li><a href="#traps">Three things that trip people up</a></li>
         <li><a href="#tax">Why the tax figures can understate what you would pay</a></li>
+        <li><a href="#map">Reading the map and the sliders</a></li>
         <li><a href="#measures">What each number means</a></li>
         <li><a href="#moving">Moving, jobs and the biggest city</a></li>
+        <li><a href="#downtowns">How crowded the downtowns are getting</a></li>
         <li><a href="#sources">Where the numbers come from</a></li>
         <li><a href="#fine-print">The fine print</a></li>
         <li><a href="#words">Words you will see</a></li>
@@ -114,6 +116,45 @@
       rate you would face as a new owner, whether it is likely to change, and what the tax pays
       for, such as schools and roads.
     </p>
+
+    <h2 id="map">Reading the map and the sliders</h2>
+
+    <div class="measure">
+      <h3>Gains and losses on separate maps</h3>
+      <p>Some numbers can go either way: population change, net migration, net moves within the
+        US and job growth. For these the map shows one side at a time, so it never has to show
+        two scales of color at once. Pick <strong>Where more people arrived</strong> or
+        <strong>Where more people left</strong> (or grew and fell) above the map. Counties on the
+        other side, or with no change, are gray.</p>
+      <p class="how"><b>How the colors work:</b> each side's counties are split into six groups
+        of about the same size, and a darker color means a bigger change. Gains are blue and
+        losses red. Every other topic has a color of its own: purple for property tax, green for
+        rents and prices, teal for jobs and pink for building.</p>
+    </div>
+
+    <div class="measure">
+      <h3>The biggest changes, circled</h3>
+      <p>On the gains and losses maps, the list under the map ranks the ten counties on your list
+        that gained or lost the most, and the map circles them with their rank. A circle's area
+        grows with the change. Click a row or a circle to open the county.</p>
+      <p class="watch"><b>Watch out:</b> "In people" favors big counties, since a 1% loss in Los
+        Angeles County is close to 100,000 people. "As a share" favors small ones, where a few
+        hundred people make a big percentage. Look at both. The circles step aside while arrows
+        are drawn.</p>
+    </div>
+
+    <div class="measure">
+      <h3>The sliders</h3>
+      <p>Every slider runs from the lowest county to the highest. Drag either end to keep only the
+        counties in between; the map fades the rest and the table and rankings leave them out. The
+        slider under "Color the map by" narrows the measure the map shows and carries the map's
+        colors, so you can keep, say, only its darkest groups. More sliders are under "Narrow the
+        list".</p>
+      <p class="how"><b>How it works:</b> each step of a slider passes about the same number of
+        counties, not the same amount of the measure. On population, where a few counties are
+        enormous, an even scale would squeeze nearly every county into the first sliver of the
+        track. Each bound is rounded to the figure its label shows.</p>
+    </div>
 
     <h2 id="measures">What each number means</h2>
     <p>
@@ -261,8 +302,7 @@
       <p class="example"><b>Example:</b> +5% in a county of 100,000 means about 5,000 more people
         arrived than left. In the typical county it was about +2%; about 7 in 10 counties gained.</p>
       <p class="watch"><b>Watch out:</b> these are estimates, not a count. The Census builds them
-        from records such as tax returns and Medicare enrollment, and revises them every year. On
-        the map, red means more people left and blue means more arrived.</p>
+        from records such as tax returns and Medicare enrollment, and revises them every year.</p>
     </div>
 
     <div class="measure">
@@ -278,10 +318,13 @@
     <div class="measure">
       <h3>The arrows on the map</h3>
       <p>Where people moved from and to. The map opens with them, and they show whenever it is
-        colored by a moving measure; "Hide the arrows", under the map, hides them. With no county
-        open, the arrows show the 15 biggest moves between states; pick a state under "Show one
-        state" to see its 10 biggest. Open a county to see the places most of its newcomers came
-        from (blue) and most of its leavers went to (red).</p>
+        colored by a moving measure; "Hide the arrows", under the map, hides them. On
+        <strong>Where more people arrived</strong>, with the whole country shown, they are the 15
+        biggest moves between states. Pick a state under "Show one state" to see its 10 biggest
+        moves in, or open a county to see where most of its newcomers came from. Switch to
+        <strong>Where more people left</strong> to see where that state's or county's leavers went
+        instead; with the whole country shown, that map circles the counties that lost the most
+        people.</p>
       <p>Each arrow points the way more people went. Its number is how many more went that way than
         came back: with a county or state picked, + means moving in and − means moving out. Its
         thickness is in proportion to that number, so an arrow twice as thick stands for twice as
@@ -394,6 +437,57 @@
         small-city area, it is labelled rural.</p>
     </div>
 
+    <h2 id="downtowns">How crowded the downtowns are getting</h2>
+    <p>
+      Pick a state to see how many people live in the downtowns of its main cities, and how that
+      has changed. A county's profile shows the same for a downtown inside it.
+    </p>
+
+    <div class="measure">
+      <h3>Which cities</h3>
+      <p>The biggest city of every state and DC, plus the main city of every metro area of a
+        million people or more, so that a state like Texas shows Houston, San Antonio, Dallas and
+        Austin, and California shows San Francisco and San Diego as well as Los Angeles. A metro
+        area's main city is the first one in its official name: Dallas for Dallas-Fort Worth, but
+        not Fort Worth. That makes 77 downtowns in all.</p>
+    </div>
+
+    <div class="measure">
+      <h3>People per square mile</h3>
+      <p>The number of people living within one mile of the city's center, divided by the land in
+        that circle. Water does not count, so a downtown on a lake or a bay is not made to look
+        emptier than it is.</p>
+      <p class="how"><b>How it is worked out:</b> the center is the city's point in the US
+        Geological Survey's Geographic Names Information System, the federal list of official place
+        names, which puts most cities' point in or next to the downtown. The five-year survey counts
+        people by neighborhood (census tract). A tract partly inside the circle counts in proportion
+        to the share of it that is inside, as if its people were spread evenly across it. Tract
+        boundaries changed with the 2020 census, so the two earlier periods use the 2010 tracts and
+        the two later ones the 2020 tracts; the circle itself never moves.</p>
+      <p class="example"><b>Example:</b> in 2020–24 about 5,200 people lived in each square mile
+        within a mile of the center of Cleveland, up from about 3,100 in 2008–12, though Cuyahoga
+        County as a whole lost people.</p>
+      <p class="watch"><b>Watch out:</b> the survey asks a sample of homes, so each figure has a
+        margin of error, worked out from the survey's margins for each tract. A change counts as a
+        rise or a fall only when it is bigger than the two periods' margins combined (the Census
+        Bureau's test at 90% confidence); smaller changes show as "about the same". The survey
+        counts people where they live, not the people who work in or visit the downtown.</p>
+    </div>
+
+    <div class="measure">
+      <h3>Where the circle falls short</h3>
+      <ul>
+        <li>A circle a mile around the center is only a rough stand-in for downtown. In some cities
+          it takes in quiet neighborhoods, a river or a park; in others the busy part runs further.</li>
+        <li>Chicago's point in the federal list sits about 2.5 miles southwest of City Hall,
+          outside the Loop, so this site centers Chicago on City Hall instead.</li>
+        <li>Virginia Beach, Virginia's biggest city, has no traditional downtown; its point is on
+          the oceanfront.</li>
+        <li>Where tracts are large, spreading their people evenly across them blurs the edge of the
+          circle.</li>
+      </ul>
+    </div>
+
     <h2 id="sources">Where the numbers come from</h2>
     <ul>
       <li><strong>American Community Survey.</strong> The Census Bureau's largest yearly survey,
@@ -416,9 +510,17 @@
       <li><strong>Metro areas.</strong> The federal government's list of metro areas (built
         around a city or built-up area of at least 50,000 people) and small-city areas (10,000 to
         50,000), as last revised in 2023.</li>
+      <li><strong>Downtowns.</strong> City centers from the US Geological Survey's Geographic
+        Names Information System; the survey's figures for census tracts, and the Census Bureau's
+        tract boundaries, to count the people inside each circle.</li>
       <li><strong>Map.</strong> Census county and tract boundaries; the background map is from
         OpenFreeMap, © OpenMapTiles, with data from OpenStreetMap.</li>
     </ul>
+    <p>
+      The database queries behind every number on the Findings page are published with the code,
+      in <a href="https://github.com/Rodrigofch7/sql-taxes-in-the-us/blob/screener-v1/docs/findings.md">docs/findings.md
+      on GitHub</a>.
+    </p>
 
     <h2 id="fine-print">The fine print</h2>
     <ul>
@@ -516,7 +618,9 @@
         2022–2023 and 2023–2024, and state files from 2011–2012 to 2023–2024; and the migration data
         users guides, on processing changes.</li>
       <li>US Census Bureau, Vintage 2020 county population estimates, 2010 to 2020, for the movies.</li>
-      <li>US Census Bureau, cartographic boundary files, 2024.</li>
+      <li>US Census Bureau, cartographic boundary files: counties, 2024; census tracts, 2019, 2020 and 2024.</li>
+      <li>US Geological Survey, Geographic Names Information System, populated places file, for city centers.</li>
+      <li>OpenStreetMap, for the location of Chicago City Hall.</li>
       <li>US Bureau of Labor Statistics, CPI-U all items, annual average, retrieved through FRED.</li>
       <li>US Census Bureau, ACS user note 2023-07, on adjusting home values for inflation.</li>
       <li>South Carolina Department of Revenue, on assessment ratios for owner-occupied and other homes.</li>

@@ -354,20 +354,111 @@ def test_app_metrics_exist_in_the_data(con):
 def test_every_written_finding_still_holds(con):
     """The Findings page must not state something the data no longer supports."""
     sys.path.insert(0, str(ROOT / "code"))
-    from findings import render_findings
+    from findings import SOURCES, render_findings
 
     findings = render_findings(con, ROOT / "data/metadata/findings.json")
+    irs = con.execute("SELECT min(year) - 1, max(year) FROM irs_county_flows").fetchone()
     for finding in findings:
         chart = finding["chart"]
         text = (finding["headline"] + finding["body"] + finding.get("detail", "")
                 + chart["title"] + chart.get("subtitle", ""))
         assert "{" not in text, finding["id"]
-        assert set(chart.get("source", "acs-latest").split("+")) <= {
-            "acs-latest", "acs-trend", "permits", "cpi", "pep", "irs"}
+        assert set(chart.get("source", "acs-latest").split("+")) <= SOURCES
         assert chart["rows"], finding["id"]
         # No chart may plot a missing value as if it were a number.
         for row in chart["rows"]:
             assert all(v is not None for k, v in row.items() if k in ("x", "y", "value", "lo", "hi")), finding["id"]
+        # Every group a chart colours by is one it names in its legend.
+        if "groups" in chart and chart["type"] == "strip":
+            assert {row["grp"] for row in chart["rows"]} <= set(chart["groups"]), finding["id"]
+        # The IRS years a finding names are the years its moves were summed over.
+        for a, b in re.findall(r"tax returns filed (?:from |in )?(20\d\d) (?:to|and) (20\d\d)", text):
+            assert (int(a), int(b)) == tuple(irs), f"{finding['id']}: IRS {a} to {b}"
+
+
+def test_queries_are_documented_not_published():
+    """The findings' queries live in docs/findings.md, not on the site."""
+    import json
+    sys.path.insert(0, str(ROOT / "code"))
+    from findings import readable
+
+    docs = (ROOT / "docs/findings.md").read_text()
+    for finding in json.loads((ROOT / "data/metadata/findings.json").read_text()):
+        assert readable(finding["sql"]) in docs, finding["id"]
+        if "chart" in finding:
+            assert readable(finding["chart"]["sql"]) in docs, finding["id"]
+    site = ROOT / "web/findings.js"
+    assert "finding.sql" not in site.read_text()
+
+
+# ---- downtowns ---------------------------------------------------------------
+
+def test_every_state_has_its_biggest_city_downtown(con):
+    states = scalar(con, "SELECT count(*) FROM state_latest")
+    assert scalar(con, "SELECT count(DISTINCT state_fips) FROM downtown_latest WHERE biggest_in_state") == states
+    assert scalar(con, "SELECT count(*) - count(DISTINCT state_fips) FROM downtown_latest WHERE biggest_in_state") == 0
+    # The other cities are each the main city of a metro area of a million or more.
+    assert scalar(con, """SELECT count(*) FROM downtown_latest
+                          WHERE NOT biggest_in_state AND (metro IS NULL OR metro_population < 1000000)""") == 0
+    assert scalar(con, "SELECT count(*) - count(DISTINCT gnis_id) FROM downtown_latest") == 0
+    for city in ["San Francisco", "Dallas", "Houston", "Austin", "San Antonio", "Miami", "Pittsburgh"]:
+        assert scalar(con, f"SELECT count(*) FROM downtown_latest WHERE city = '{city}'") == 1, city
+
+
+def test_downtown_circles_are_measured_every_period(con):
+    years = scalar(con, "SELECT count(DISTINCT year) FROM acs_county")
+    assert scalar(con, f"""SELECT count(*) FROM (SELECT gnis_id FROM downtown_density
+                           GROUP BY gnis_id HAVING count(DISTINCT year) <> {years})""") == 0
+    # Land inside a circle of one mile can be no more than the circle (pi square miles).
+    assert scalar(con, "SELECT max(land_sqmi) FROM downtown_density") <= 3.1416 * 1.02
+    assert scalar(con, "SELECT min(land_sqmi) FROM downtown_density") > 0.5
+    assert scalar(con, "SELECT count(*) FROM downtown_density WHERE people <= 0 OR people_moe < 0") == 0
+    # Every downtown sits in the county the site files it under.
+    assert scalar(con, """SELECT count(*) FROM downtown_latest d
+                          LEFT JOIN county_latest c ON c.geoid = d.county_geoid WHERE c.geoid IS NULL""") == 0
+
+
+def test_a_downtown_change_is_sure_only_beyond_the_margin(con):
+    rows = con.execute("""
+        SELECT a.gnis_id, a.people_per_sqmi, a.people_per_sqmi_moe, b.people_per_sqmi, b.people_per_sqmi_moe,
+               l.density_change, l.density_change_sure
+        FROM downtown_latest l
+        JOIN downtown_density a ON a.gnis_id = l.gnis_id AND a.year = l.first_year
+        JOIN downtown_density b ON b.gnis_id = l.gnis_id AND b.year = l.latest_year""").fetchall()
+    assert rows
+    for gnis, first, first_moe, last, last_moe, change, sure in rows:
+        assert abs(last / first - 1 - change) < 1e-6, gnis
+        assert sure == (abs(last - first) > (first_moe ** 2 + last_moe ** 2) ** 0.5), gnis
+
+
+def test_typed_in_downtown_figures_match_the_data(con):
+    n = scalar(con, "SELECT count(*) FROM downtown_latest")
+    methods = re.sub(r"\s+", " ", (ROOT / "web/methods.html").read_text())
+    readme = re.sub(r"\s+", " ", (ROOT / "README.md").read_text())
+    assert f"That makes {n} downtowns in all" in methods
+    assert f"The {n} downtown centers" in readme
+    for city in ["Houston", "San Antonio", "Dallas", "Austin"]:
+        assert scalar(con, f"SELECT count(*) FROM downtown_latest WHERE state_fips = '48' AND city = '{city}'") == 1
+    assert scalar(con, "SELECT count(*) FROM downtown_latest WHERE city = 'Fort Worth'") == 0
+    # The worked example: Cleveland's downtown, rounded to the hundred.
+    first, last, county_change = con.execute("""
+        SELECT d.first_people_per_sqmi, d.people_per_sqmi, c.population_change
+        FROM downtown_latest d JOIN county_latest c ON c.geoid = d.county_geoid
+        WHERE d.city = 'Cleveland'""").fetchone()
+    assert (f"about {round(last, -2):,.0f} people lived in each square mile within a mile of the center "
+            f"of Cleveland, up from about {round(first, -2):,.0f} in 2008–12") in methods
+    assert county_change < 0
+    centre = con.execute("SELECT centre FROM downtown_latest WHERE city = 'Chicago'").fetchone()[0]
+    assert "City Hall" in centre
+
+
+def test_population_change_matches_growth(con):
+    assert scalar(con, """SELECT count(*) FROM county_latest
+                          WHERE population_change IS NOT NULL AND population_growth IS NOT NULL
+                            AND sign(population_change) <> sign(population_growth)""") == 0
+    assert scalar(con, """SELECT count(*) FROM county_latest
+                          WHERE job_change IS NOT NULL AND job_growth IS NOT NULL
+                            AND sign(job_change) <> sign(job_growth)""") == 0
 
 
 # ---- words on the pages ------------------------------------------------------

@@ -13,7 +13,11 @@ Produces:
                                    moves, moves between states, and the map
                                    point each arrow starts or ends at
   web/data/movies/*.json           year-by-year values for the map's movies
+  web/data/downtowns.json          how crowded the centres of the main
+                                   cities are, survey period by period
   web/data/findings.json           the written findings, numbers filled in
+  docs/findings.md                 the same findings with the query behind
+                                   each, for readers of the code on GitHub
   web/data/meta.json               years covered and build date, for the footer
 
 Tables are written as {"columns": [...], "rows": [[...], ...]}: a third of the
@@ -29,7 +33,7 @@ import shutil
 import duckdb
 import geopandas as gpd
 
-from findings import render_findings
+from findings import render_findings, write_docs
 
 DB_PATH = "data/processed/acs.duckdb"
 GEO_DIR = "data/processed/geo"
@@ -106,6 +110,34 @@ def write_movies(con):
             json.dump(data, f, separators=(",", ":"))
         print(f"   {path}: {data['years'][0]}-{data['years'][-1]}, "
               f"{os.path.getsize(path) / 1e3:.0f} kB")
+
+
+def write_downtowns(con):
+    """One entry per city: its centre, and the density period by period."""
+    years = [r[0] for r in con.execute("SELECT DISTINCT year FROM downtown_density ORDER BY 1").fetchall()]
+    series = {}
+    for gnis_id, year, people, homes in con.execute("""
+            SELECT gnis_id, year, people_per_sqmi, homes_per_sqmi
+            FROM downtown_density ORDER BY gnis_id, year""").fetchall():
+        entry = series.setdefault(gnis_id, {"people_per_sqmi": [], "homes_per_sqmi": []})
+        entry["people_per_sqmi"].append(round(people))
+        entry["homes_per_sqmi"].append(round(homes))
+    cursor = con.execute("""
+        SELECT gnis_id AS id, state_fips, state_name, city, city_population, biggest_in_state, metro,
+               county_geoid, lat, lon, radius_miles, people,
+               density_change, homes_change, density_change_sure, homes_change_sure
+        FROM downtown_latest ORDER BY state_fips, city_population DESC""")
+    columns = [d[0] for d in cursor.description]
+    rows = []
+    for row in cursor.fetchall():
+        entry = {k: compact(v) for k, v in zip(columns, row)}
+        entry["people"] = round(entry["people"])
+        entry.update(series[entry["id"]])
+        rows.append(entry)
+    path = f"{OUT_DIR}/downtowns.json"
+    with open(path, "w") as f:
+        json.dump({"years": years, "downtowns": rows}, f, separators=(",", ":"))
+    print(f"   {path}: {len(rows)} downtowns")
 
 
 def flow_points(con):
@@ -188,10 +220,15 @@ def main():
           f"{os.path.getsize(f'{OUT_DIR}/flows.json') / 1e6:.1f} MB")
 
     write_movies(con)
+    write_downtowns(con)
 
+    # The website shows the findings without their queries; those live in
+    # docs/findings.md, next to the code.
     with open(f"{OUT_DIR}/findings.json", "w") as f:
-        json.dump(findings, f, ensure_ascii=False, separators=(",", ":"))
+        json.dump([{k: v for k, v in item.items() if k != "sql"} for item in findings],
+                  f, ensure_ascii=False, separators=(",", ":"))
     print(f"   {OUT_DIR}/findings.json: {len(findings)} findings")
+    write_docs(findings)
 
     for src in geo_files:
         shutil.copy(src, f"{OUT_DIR}/geo/")

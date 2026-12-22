@@ -10,12 +10,17 @@
 --   tract_latest    one row per tract, latest ACS year only
 --   county_flows    each county's ten biggest net moves to or from another
 --   state_flows     moves between states, net, each pair once
+--   downtown_density  people and homes per square mile within a mile of the
+--                   centre of each main city, each ACS year
+--   downtown_latest one row per city: that density, first and latest year
+--   movie_*         one row per place and year, for the map's movies
 --
 -- Scope is the 50 states + DC. Puerto Rico is left out: it has no tract or
 -- permit data here and its property tax system is not comparable.
 --
 -- Tract trends are deliberately absent. Tract boundaries were redrawn in 2020,
 -- so a 2012 tract and a 2024 tract with the same geoid can be different land.
+-- (The downtowns get round this by measuring a fixed circle, not tracts.)
 -- So is tract unemployment: its margin of error is wide in nine tracts in ten.
 -- =====================================================================
 
@@ -189,6 +194,9 @@ joined AS (
            l.real_median_household_income
                / NULLIF(f.real_median_household_income, 0) - 1     AS real_income_growth,
            l.population / NULLIF(f.population, 0) - 1              AS population_growth,
+           -- the same two changes in people, for ranking the biggest
+           l.population - f.population                             AS population_change,
+           l.workplace_workers - f.workplace_workers               AS job_change,
 
            p.permit_years,
            p.permits_per_year,
@@ -323,6 +331,84 @@ SELECT geoid,
 FROM tract
 WHERE year = (SELECT max(year) FROM acs_tract)
 ORDER BY geoid;
+
+
+-- =====================================================================
+-- Downtowns: how crowded the centres of the main cities are getting. The
+-- cities are each state's biggest and the main city of every metro area of a
+-- million people or more (see code/fetch_downtowns.py).
+-- =====================================================================
+
+-- People and homes per square mile of land within a mile of the city's centre
+-- (see code/fetch_downtowns.py), in each survey period. A tract only partly
+-- inside the circle counts with the share of its area inside. Margins of
+-- error (90%) of a sum are the square root of the summed squares, the Census
+-- Bureau's approximation; the land area has none.
+CREATE OR REPLACE TABLE downtown_density AS
+WITH parts AS (
+    SELECT t.gnis_id, t.year, t.land_sqmi,
+           a.population * t.share      AS people,
+           a.housing_units * t.share   AS homes,
+           t.population_moe * t.share  AS people_moe,
+           t.housing_units_moe * t.share AS homes_moe
+    FROM downtown_tracts t
+    JOIN acs_tract a ON a.geoid = t.geoid AND a.year = t.year
+),
+sums AS (
+    SELECT gnis_id, year,
+           sum(people) AS people,
+           sum(homes) AS homes,
+           sqrt(sum(people_moe ^ 2)) AS people_moe,
+           sqrt(sum(homes_moe ^ 2)) AS homes_moe,
+           sum(land_sqmi) AS land_sqmi
+    FROM parts
+    GROUP BY ALL
+)
+SELECT d.gnis_id, d.state_fips, d.city, s.year,
+       s.people, s.people_moe, s.homes, s.homes_moe, s.land_sqmi,
+       s.people / s.land_sqmi      AS people_per_sqmi,
+       s.people_moe / s.land_sqmi  AS people_per_sqmi_moe,
+       s.homes / s.land_sqmi       AS homes_per_sqmi,
+       s.homes_moe / s.land_sqmi   AS homes_per_sqmi_moe
+FROM downtowns d
+JOIN sums s USING (gnis_id)
+ORDER BY d.state_fips, d.city_population DESC, s.year;
+
+-- One row per city: the first and latest period side by side. A change counts
+-- as real when it is bigger than the two margins of error combined (the Census
+-- Bureau's test at 90% confidence); a smaller one could be survey noise.
+CREATE OR REPLACE TABLE downtown_latest AS
+WITH f AS (SELECT * FROM downtown_density WHERE year = (SELECT min(year) FROM downtown_density)),
+     l AS (SELECT * FROM downtown_density WHERE year = (SELECT max(year) FROM downtown_density))
+SELECT d.gnis_id,
+       d.state_fips,
+       s.name AS state_name,
+       d.city,
+       d.city_population,
+       d.biggest_in_state,
+       d.metro,
+       d.metro_population,
+       d.county_geoid,
+       d.lat, d.lon, d.radius_miles, d.centre,
+       f.year AS first_year,
+       l.year AS latest_year,
+       f.people_per_sqmi AS first_people_per_sqmi,
+       l.people_per_sqmi,
+       l.people_per_sqmi_moe,
+       l.people,
+       f.homes_per_sqmi AS first_homes_per_sqmi,
+       l.homes_per_sqmi,
+       l.people_per_sqmi / f.people_per_sqmi - 1 AS density_change,
+       l.homes_per_sqmi / f.homes_per_sqmi - 1   AS homes_change,
+       abs(l.people_per_sqmi - f.people_per_sqmi)
+           > sqrt(l.people_per_sqmi_moe ^ 2 + f.people_per_sqmi_moe ^ 2) AS density_change_sure,
+       abs(l.homes_per_sqmi - f.homes_per_sqmi)
+           > sqrt(l.homes_per_sqmi_moe ^ 2 + f.homes_per_sqmi_moe ^ 2)   AS homes_change_sure
+FROM downtowns d
+JOIN f USING (gnis_id)
+JOIN l USING (gnis_id)
+JOIN state_latest s ON s.state_fips = d.state_fips
+ORDER BY d.state_fips, d.city_population DESC;
 
 
 -- =====================================================================

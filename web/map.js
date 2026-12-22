@@ -1,7 +1,9 @@
 // The choropleth: counties nationally, tracts for the state of the selected
 // county, arrows for where people moved, and two animations: the biggest moves
 // drawn one at a time, and movies that step the map through the years.
-import { METRICS, aboutPeople, flagsFor, format, mainPlace } from "./metrics.js";
+// Measures with a gaining and a losing side are shown as two maps, one side
+// at a time; the biggest gains or losses on the list are marked with circles.
+import { METRICS, METRIC_GROUPS, aboutPeople, flagsFor, format, mainPlace, period } from "./metrics.js";
 
 const BASEMAPS = {
   light: "https://tiles.openfreemap.org/styles/positron",
@@ -13,24 +15,35 @@ const BASEMAPS = {
 const CITY_LABELS = /^(label_city|label_city_capital|label_town|place_city|place_city_large|place_town)$/;
 const CITY_TEXT = { color: "#ffd60a", halo: "#141414" };
 
-// One blue ramp, light to dark. On a dark surface the anchor flips so the
-// lowest class still recedes toward the background.
-const RAMP = ["#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#1c5cab", "#0d366b"];
-const CLASSES = RAMP.length;
-
-// Two-sided scale for metrics where zero divides losing from gaining: three
-// reds below zero, three blues above, palest next to zero (on a dark surface,
-// dimmest next to zero). Red and blue steps share their lightness, and every
-// pair across zero passes the colour-blindness checks of the dataviz skill's
-// validator.
-const DIVERGING = {
-  light: { loss: ["#721c1d", "#d04947", "#ee9b94"], gain: ["#84b9f3", "#257de0", "#0e3d7e"] },
-  dark: { loss: ["#ee9b94", "#e3726b", "#af3535"], gain: ["#1b64be", "#519ced", "#84b9f3"] },
+// Colour ramps, lightest first. Each keeps to one family of hue (within 40°
+// in OKLCH) while its lightness falls in even steps of at least 0.06, as the
+// dataviz skill's validator checks, and is as saturated as the screen allows.
+// Every topic has its own, so the map changes colour when the subject does;
+// gains are always blue and losses always red-orange. On a dark surface a ramp
+// runs the other way, so the smallest values still recede into the background.
+const RAMPS = {
+  gain: ["#bbe9ff", "#7ecfff", "#42acfe", "#0c84fa", "#1a5cdf", "#1c3cb2"],
+  loss: ["#fed9bb", "#ffaf7e", "#fe773d", "#e9411f", "#c4111a", "#940018"],
+  tax: ["#f4d4fe", "#deadfd", "#bd87f6", "#9762ec", "#7342d3", "#5229aa"],
+  rent: ["#b1f5be", "#70e093", "#18c376", "#059f6d", "#087b62", "#055a53"],
+  jobs: ["#a0f2f4", "#5dd9e4", "#01b9ce", "#0796b0", "#077492", "#045473"],
+  homes: ["#ffd3e6", "#fea4cc", "#f86daa", "#e13b86", "#b8196f", "#8a085a"],
 };
-// Arrow colours: moving in matches gains, moving out matches losses.
-const ARROW = {
-  light: { gain: "#257de0", loss: "#d04947" },
-  dark: { gain: "#519ced", loss: "#e3726b" },
+const CLASSES = RAMPS.gain.length;
+// The ramp for each heading of the "Color the map by" menu.
+const GROUP_RAMP = {
+  "Property tax": "tax", "Rent and prices": "rent", "People and moving": "gain",
+  "Jobs and income": "jobs", "Homes and building": "homes",
+};
+const METRIC_RAMP = Object.fromEntries(
+  METRIC_GROUPS.flatMap(([heading, keys]) => keys.map((key) => [key, GROUP_RAMP[heading]])));
+
+// Two-sided scale for the movies, where both sides share one map: three
+// red-orange steps below zero and three blue above, palest next to zero (on a
+// dark surface, dimmest next to zero), each pair matched in lightness.
+const DIVERGING = {
+  light: { loss: [RAMPS.loss[4], RAMPS.loss[2], RAMPS.loss[0]], gain: [RAMPS.gain[0], RAMPS.gain[2], RAMPS.gain[4]] },
+  dark: { loss: [RAMPS.loss[1], RAMPS.loss[2], RAMPS.loss[4]], gain: [RAMPS.gain[4], RAMPS.gain[2], RAMPS.gain[1]] },
 };
 // One colour per arrow when they are drawn one at a time: the dataviz skill's
 // eight categorical slots, in their fixed order. Past eight, colours stop
@@ -96,19 +109,45 @@ export function divergingScale(values, palette = DIVERGING[theme()]) {
   return { breaks, colors };
 }
 
-function rampFor(count) {
-  const ramp = darkQuery.matches ? [...RAMP].reverse() : RAMP;
+function rampFor(name, count) {
+  const ramp = darkQuery.matches ? [...RAMPS[name]].reverse() : RAMPS[name];
   if (count >= CLASSES) return ramp;
   // Fewer classes than colours: spread the picks across the whole ramp.
   return Array.from({ length: count }, (_, i) =>
     ramp[Math.round((i * (CLASSES - 1)) / Math.max(1, count - 1))]);
 }
 
-function scaleFor(values, diverging) {
-  if (diverging) return divergingScale(values);
+// Six groups of about the same number of counties, in one ramp.
+export function sequentialScale(values, ramp = "gain") {
   const breaks = quantileBreaks(values);
-  return { breaks, colors: rampFor(breaks.length + 1) };
+  return { breaks, colors: rampFor(ramp, breaks.length + 1), side: null };
 }
+
+// One side of a two-sided measure: only the gains, in blue, or only the
+// losses, in red-orange, each split into six groups of about the same number
+// of counties. Losses run from the biggest (most negative, strongest colour)
+// up to the smallest.
+export function sideScale(values, side) {
+  if (side === "gain") return { ...sequentialScale(values.filter((v) => v > 0), "gain"), side };
+  const { breaks, colors } = sequentialScale(values.filter((v) => v < 0), "loss");
+  return { breaks, colors: [...colors].reverse(), side };
+}
+
+// The scale a measure is drawn with: one side of it, if it has two.
+export function scaleFor(values, metric, side = "gain") {
+  return METRICS[metric]?.diverging ? sideScale(values, side) : sequentialScale(values, METRIC_RAMP[metric] ?? "gain");
+}
+
+// The colour a value gets on a scale (as the map's paint expression does).
+export function colorOn({ breaks, colors, side }, value, { noData, otherSide }) {
+  if (value == null || Number.isNaN(value)) return noData;
+  if (side && (side === "gain" ? !(value > 0) : !(value < 0))) return otherSide;
+  let i = 0;
+  while (i < breaks.length && value >= breaks[i]) i++;
+  return colors[i];
+}
+
+const movieScale = (def) => (def.diverging ? divergingScale(def.pooled) : sequentialScale(def.pooled, def.ramp));
 
 // Width of an arrow carrying `people`, when the biggest one shown carries `most`.
 export const arrowWidth = (people, most) =>
@@ -175,8 +214,11 @@ export async function createMap({ container, legend, tooltip, counties, onSelect
 
   const state = {
     metric: "net_migration_rate",
+    side: "gain",      // for a two-sided measure: "gain" or "loss"
     breaks: [],
     colors: [],
+    highlights: [],    // the biggest gains or losses on the list, to circle
+    downtowns: [],     // the downtowns to mark, from downtowns.json
     focusState: "",    // the state picked under "Show one state"
     arrowToken: 0,     // bumped by every arrow redraw, so stale ones give up
     arrowsHidden: false,
@@ -208,26 +250,37 @@ export async function createMap({ container, legend, tooltip, counties, onSelect
 
   // Class breaks and colours for the current metric (or movie), and theme.
   function computeScale() {
-    Object.assign(state, scaleFor(counties.map((c) => c[state.metric]), METRICS[state.metric].diverging));
-    if (state.movie) state.movie.scale = scaleFor(state.movie.def.pooled, state.movie.def.diverging);
+    Object.assign(state, scaleFor(counties.map((c) => c[state.metric]), state.metric, state.side ?? "gain"));
+    if (state.movie) state.movie.scale = movieScale(state.movie.def);
   }
 
   function fillColor() {
     const movie = state.mode === "movie";
-    const { breaks, colors } = movie ? state.movie.scale : state;
+    const { breaks, colors, side } = movie ? state.movie.scale : state;
     const value = movie ? ["to-number", ["feature-state", "mv"], 0] : ["get", state.metric];
     const has = movie ? ["==", ["typeof", ["feature-state", "mv"]], "number"] : ["has", state.metric];
     const steps = ["step", value, colors[0]];
     breaks.forEach((b, i) => steps.push(b, colors[i + 1]));
-    return ["case", has, breaks.length ? steps : colors[0], css("--no-data")];
+    const colored = breaks.length ? steps : colors[0];
+    // One side of a two-sided measure: the other side stays a quiet grey.
+    if (side) {
+      const onSide = side === "gain" ? [">", value, 0] : ["<", value, 0];
+      return ["case", ["!", has], css("--no-data"), onSide, colored, css("--other-side")];
+    }
+    return ["case", has, colored, css("--no-data")];
   }
+
+  const colorFor = (value) => colorOn(state, value, { noData: css("--no-data"), otherSide: css("--other-side") });
 
   function fillOpacity() {
     if (state.mode === "movie") return 0.9;
     const dimmed = ["boolean", ["feature-state", "dimmed"], false];
     // Drawing one at a time: the colours step back so the arrows stand out.
     if (state.mode === "sequence") return ["case", dimmed, 0.04, 0.3];
-    return ["case", dimmed, 0.07, 0.9];
+    // Zoomed in to street level, the colour thins so the streets show through.
+    return ["interpolate", ["linear"], ["zoom"],
+      9, ["case", dimmed, 0.07, 0.9],
+      12.5, ["case", dimmed, 0.05, 0.5]];
   }
 
   function addLayers() {
@@ -254,6 +307,8 @@ export async function createMap({ container, legend, tooltip, counties, onSelect
       paint: { "line-color": css("--text"), "line-width": 2.5 },
     });
     addArrowLayers();
+    addHighlightLayers();
+    addDowntownLayers();
     repaint();
     applyMatches();
     if (state.movie?.frame) paintFrame(state.movie.frame);
@@ -274,6 +329,9 @@ export async function createMap({ container, legend, tooltip, counties, onSelect
     map.setLayoutProperty("tract-line", "visibility", tractsOn() ? "visible" : "none");
     map.setFilter("county-fill", tractsOn() ? ["!=", ["get", "state_fips"], state.tractState] : null);
     map.setFilter("county-selected", ["==", ["get", "geoid"], state.selected ?? ""]);
+    for (const id of DOWNTOWN_LAYERS) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", state.mode === "normal" ? "visible" : "none");
+    }
     renderLegend();
   }
 
@@ -385,8 +443,19 @@ export async function createMap({ container, legend, tooltip, counties, onSelect
         `than came back, ${years()}. The map's colors are faded so the arrows stand out.`)));
     } else {
       const metric = METRICS[state.metric];
-      parts.push(div("legend-title", metric.label),
-        ...colorBar(state, metric.fmt, metric.diverging ? metric.poles : null));
+      if (state.side) {
+        // One side of the measure. Smallest change on the left, biggest on
+        // the right, on either map.
+        const words = metric.sides[state.side];
+        const other = metric.sides[state.side === "gain" ? "loss" : "gain"];
+        const shown = state.side === "loss"
+          ? { breaks: [...state.breaks].reverse(), colors: [...state.colors].reverse() } : state;
+        parts.push(div("legend-title", words.tab), div("legend-sub", metric.label),
+          ...colorBar(shown, metric.fmt, ["Smaller", "Bigger"]),
+          swatchRow("swatch", css("--other-side"), `${other.title}, or no change`));
+      } else {
+        parts.push(div("legend-title", metric.label), ...colorBar(state, metric.fmt, null));
+      }
       // Counties the filters leave out are drawn almost transparent; say so.
       if (state.matches !== null) {
         parts.push(swatchRow("swatch faded", state.colors[Math.floor(state.colors.length / 2)],
@@ -406,11 +475,19 @@ export async function createMap({ container, legend, tooltip, counties, onSelect
         parts.push(swatchRow("swatch line", color, label));
       }
       if (arrowView.features.length) parts.push(widthKey(arrowView.most, rows[0]?.[0] ?? css("--text")));
+      if (highlightsOn() && state.highlights.length) {
+        parts.push(swatchRow("swatch dot", css(state.side === "gain" ? "--gain" : "--loss"),
+          `Circled: the ${state.highlights.length} biggest ${state.side === "gain" ? "gains" : "losses"} on your list`));
+      }
+      if (state.downtowns.length) {
+        parts.push(swatchRow("swatch dot downtown", CITY_TEXT.color,
+          state.downtowns.length === 1 ? "Downtown: click to zoom in" : "Downtowns: click one to zoom in"));
+      }
       parts.push(moreBox(noData, div("legend-note",
         state.tractState && metric.tract === false
           ? "Whole counties only: there is no neighborhood figure for this."
           : tractsOn() ? "Neighborhoods use the same color scale as counties."
-          : metric.diverging ? "Each side of zero is split into three groups of about the same number of counties."
+          : state.side ? "Each color band holds about a sixth of the counties on this map. The switch above the map shows the other side."
           : "Each color band holds about a sixth of counties.")));
     }
     legend.replaceChildren(...parts);
@@ -426,8 +503,14 @@ export async function createMap({ container, legend, tooltip, counties, onSelect
   // gives that number.
 
   const EMPTY = { type: "FeatureCollection", features: [] };
-  const arrowsOn = () => Boolean(METRICS[state.metric].arrows) && !state.arrowsHidden;
-  const arrowTheme = () => ARROW[theme()];
+  // The gains map draws where people arrived from; the losses map, where
+  // people left for. Nationally the losses map circles the biggest losers
+  // instead, as every arrow there points at a gainer.
+  const arrowsOn = () => Boolean(METRICS[state.metric].arrows) && !state.arrowsHidden
+    && (state.side !== "loss" || Boolean(state.selected || state.focusState));
+  const wanted = (inward) => state.side !== (inward ? "loss" : "gain");
+  // Moving in matches the gains map, moving out the losses map.
+  const arrowTheme = () => ({ gain: css("--gain"), loss: css("--loss") });
   // What is drawn now: { kind, features, most, shown }. Kinds: "county",
   // "state", "states", "sequence", "movie".
   let arrowView = { kind: null, features: [], most: 1 };
@@ -579,7 +662,7 @@ export async function createMap({ container, legend, tooltip, counties, onSelect
     if (state.selected) {
       const here = flows.countyPoints[state.selected];
       const list = flows.byCounty.get(state.selected) ?? [];
-      return list.filter((r) => flows.countyPoints[r.partner] && here).map((r) => {
+      return list.filter((r) => flows.countyPoints[r.partner] && here && wanted(r.net > 0)).map((r) => {
         const inward = r.net > 0;
         const partner = countiesById.get(r.partner)?.name ?? r.partner;
         const name = countiesById.get(state.selected)?.name ?? state.selected;
@@ -614,7 +697,7 @@ export async function createMap({ container, legend, tooltip, counties, onSelect
     if (state.focusState) {
       const own = state.focusState;
       return flows.states
-        .filter((r) => r.from_state === own || r.to_state === own)
+        .filter((r) => (r.to_state === own && wanted(true)) || (r.from_state === own && wanted(false)))
         .slice(0, ARROW_LIMIT.state)
         .map((r) => between(r, r.to_state === own ? "gain" : "loss", r.to_state === own ? 1 : -1));
     }
@@ -685,6 +768,175 @@ export async function createMap({ container, legend, tooltip, counties, onSelect
     return [];
   }
 
+  // ---- the biggest gains or losses -----------------------------------------
+  //
+  // On a gains or losses map with no arrows on it, the biggest changes on the
+  // list are circled: the circle's area in proportion to the change, its rank
+  // inside, the county and the figure beside it.
+
+  const highlightsOn = () => state.mode === "normal" && Boolean(state.side) && !state.selected && !arrowsOn();
+  let highlightToken = 0;
+
+  function addHighlightLayers() {
+    map.addSource("highlights", { type: "geojson", data: EMPTY });
+    map.addLayer({
+      id: "highlight-circle", type: "circle", source: "highlights",
+      // Smaller circles on top, so one inside a bigger one stays visible.
+      layout: { "circle-sort-key": ["-", 0, ["get", "radius"]] },
+      paint: {
+        "circle-radius": ["get", "radius"],
+        "circle-color": ["get", "color"],
+        "circle-opacity": 0.9,
+        "circle-stroke-color": css("--surface"),
+        "circle-stroke-width": 2,
+      },
+    });
+    if (!glyphs()) return;
+    // Where names would collide, the higher-ranked keeps its label.
+    map.addLayer({
+      id: "highlight-label", type: "symbol", source: "highlights",
+      layout: {
+        "text-field": ["get", "label"],
+        "text-font": ["Noto Sans Bold"],
+        "text-size": 12,
+        "text-variable-anchor": ["left", "right", "top", "bottom"],
+        "text-radial-offset": ["/", ["+", ["get", "radius"], 4], 12],
+        "text-justify": "auto",
+        "symbol-sort-key": ["get", "rank"],
+      },
+      paint: { "text-color": css("--text"), "text-halo-color": css("--surface"), "text-halo-width": 2 },
+    });
+    // Numbers go on top and are placed first; names fit around them.
+    map.addLayer({
+      id: "highlight-rank", type: "symbol", source: "highlights",
+      layout: {
+        "text-field": ["to-string", ["get", "rank"]],
+        "text-font": ["Noto Sans Bold"],
+        "text-size": 12,
+        // Where two circles overlap, the higher rank keeps its number
+        // rather than the two printing over each other.
+        "text-allow-overlap": false,
+        "text-ignore-placement": false,
+        "symbol-sort-key": ["get", "rank"],
+      },
+      paint: { "text-color": css("--on-strong") },
+    });
+    drawHighlights();
+  }
+
+  async function drawHighlights() {
+    const source = map.getSource("highlights");
+    if (!source) return;
+    const mine = ++highlightToken;
+    if (!highlightsOn() || !state.highlights.length) {
+      source.setData(EMPTY);
+      return;
+    }
+    const flows = await loadFlows();
+    if (mine !== highlightToken || !highlightsOn()) return;
+    const most = Math.max(1e-9, ...state.highlights.map((h) => Math.abs(h.size)));
+    const color = css(state.side === "gain" ? "--gain" : "--loss");
+    const features = state.highlights.map((h, i) => ({
+      type: "Feature",
+      properties: {
+        geoid: h.geoid, rank: i + 1, color,
+        label: `${shortName(h.geoid)}\n${h.text}`,
+        radius: 7 + 15 * Math.sqrt(Math.abs(h.size) / most),
+      },
+      geometry: { type: "Point", coordinates: flows.countyPoints[h.geoid] },
+    })).filter((f) => f.geometry.coordinates);
+    source.setData({ type: "FeatureCollection", features });
+  }
+
+  // ---- downtowns -----------------------------------------------------------
+  //
+  // With a state picked, the downtowns of its main cities: a dot at each
+  // centre, named, with its density; and the circle of one mile the density
+  // is measured in, which shows once zoomed in. Clicking a dot zooms in.
+
+  const DOWNTOWN_LAYERS = ["downtown-area", "downtown-ring", "downtown-dot", "downtown-label"];
+  const MILE = 1609.344;
+
+  function ringAround([lon, lat], miles) {
+    return Array.from({ length: 65 }, (_, i) => {
+      const a = (i / 64) * 2 * Math.PI;
+      return [
+        lon + (miles * MILE * Math.sin(a)) / (111320 * Math.cos((lat * Math.PI) / 180)),
+        lat + (miles * MILE * Math.cos(a)) / 110574,
+      ];
+    });
+  }
+
+  function downtownLabel(d) {
+    const latest = d.people_per_sqmi[d.people_per_sqmi.length - 1];
+    const change = d.density_change_sure ? format(d.density_change, "pct0s") : "about the same";
+    return `Downtown ${d.city}\n${format(Math.round(latest / 100) * 100, "int")} per sq mi, ${change}`;
+  }
+
+  function addDowntownLayers() {
+    map.addSource("downtowns", { type: "geojson", data: EMPTY });
+    map.addLayer({
+      id: "downtown-area", type: "fill", source: "downtowns", minzoom: 8,
+      filter: ["==", ["geometry-type"], "Polygon"],
+      paint: { "fill-color": CITY_TEXT.color, "fill-opacity": 0.12 },
+    });
+    map.addLayer({
+      id: "downtown-ring", type: "line", source: "downtowns", minzoom: 8,
+      filter: ["==", ["geometry-type"], "Polygon"],
+      paint: { "line-color": CITY_TEXT.halo, "line-width": 2, "line-dasharray": [2, 1.5] },
+    });
+    map.addLayer({
+      id: "downtown-dot", type: "circle", source: "downtowns",
+      filter: ["==", ["geometry-type"], "Point"],
+      paint: {
+        "circle-radius": 6.5,
+        "circle-color": CITY_TEXT.color,
+        "circle-stroke-color": CITY_TEXT.halo,
+        "circle-stroke-width": 2,
+      },
+    });
+    if (glyphs()) {
+      map.addLayer({
+        id: "downtown-label", type: "symbol", source: "downtowns",
+        filter: ["==", ["geometry-type"], "Point"],
+        layout: {
+          "text-field": ["get", "label"],
+          "text-font": ["Noto Sans Bold"],
+          "text-size": 12.5,
+          "text-anchor": "top",
+          "text-offset": [0, 0.8],
+          "text-max-width": 16,
+          "symbol-sort-key": ["get", "rank"],
+        },
+        paint: {
+          "text-color": CITY_TEXT.color, "text-halo-color": CITY_TEXT.halo,
+          "text-halo-width": 1.6, "text-halo-blur": 0.3,
+        },
+      });
+    }
+    drawDowntowns();
+  }
+
+  function drawDowntowns() {
+    const source = map.getSource("downtowns");
+    if (!source) return;
+    const features = state.downtowns.flatMap((d, rank) => {
+      const centre = [d.lon, d.lat];
+      return [
+        { type: "Feature", properties: { id: d.id },
+          geometry: { type: "Polygon", coordinates: [ringAround(centre, d.radius_miles)] } },
+        { type: "Feature", properties: { id: d.id, rank, label: downtownLabel(d) },
+          geometry: { type: "Point", coordinates: centre } },
+      ];
+    });
+    source.setData({ type: "FeatureCollection", features });
+  }
+
+  function zoomToDowntown(id) {
+    const d = state.downtowns.find((x) => x.id === id);
+    if (d) map.flyTo({ center: [d.lon, d.lat], zoom: 12.4, duration: 900 });
+  }
+
   // ---- one at a time -------------------------------------------------------
   //
   // The biggest moves of the current view, drawn one after another, each in
@@ -703,6 +955,7 @@ export async function createMap({ container, legend, tooltip, counties, onSelect
     arrowView = { kind: "sequence", features, most, shown: 0 };
     hideTooltip();
     repaint();
+    drawHighlights();
     drawArrows([], { most });
     const live = () => mine === state.arrowToken && state.mode === "sequence";
     for (const [i, f] of features.entries()) {
@@ -754,11 +1007,12 @@ export async function createMap({ container, legend, tooltip, counties, onSelect
     endMode({ quiet: true });
     ++state.arrowToken; // a pending arrow redraw must not paint over the movie
     state.mode = "movie";
-    state.movie = { def, scale: scaleFor(def.pooled, def.diverging), frame: null };
+    state.movie = { def, scale: movieScale(def), frame: null };
     arrowView = { kind: "movie", features: [], most: 1 };
     drawArrows([]);
     hideTooltip();
     repaint();
+    drawHighlights();
     if (def.level === "state") map.fitBounds(US_BOUNDS, { padding: countryPadding(), duration: 600 });
   }
 
@@ -783,6 +1037,7 @@ export async function createMap({ container, legend, tooltip, counties, onSelect
     drawArrows([]);
     repaint();
     updateArrows(); // the normal arrows come back (a caller starting something else cancels this)
+    drawHighlights();
     if (!quiet) modeEnded(was);
   }
 
@@ -854,6 +1109,27 @@ export async function createMap({ container, legend, tooltip, counties, onSelect
       map.getCanvas().style.cursor = "default";
       return;
     }
+    const downtown = state.downtowns.length && state.mode === "normal" ? hit("downtown-dot") : undefined;
+    if (downtown) {
+      const d = state.downtowns.find((x) => x.id === downtown.properties.id);
+      const [first, latest] = [d.people_per_sqmi[0], d.people_per_sqmi[d.people_per_sqmi.length - 1]];
+      fillTooltip([`Downtown ${d.city}`,
+        `${format(latest, "int")} people per square mile in ${period(meta.latest_year)}, ` +
+          `${format(first, "int")} in ${period(meta.first_year)}`,
+        d.density_change_sure ? `${format(d.density_change, "pct0s")} in all`
+          : "About the same: the change is within the survey's margin of error",
+        `Within ${d.radius_miles} mile of the city center. Click to zoom in.`]);
+      placeTooltip(e);
+      map.getCanvas().style.cursor = "pointer";
+      return;
+    }
+    const circled = highlightsOn() ? hit("highlight-circle") : undefined;
+    if (circled) {
+      const row = countiesById.get(circled.properties.geoid);
+      map.getCanvas().style.cursor = "pointer";
+      showCountyTooltip(e, row, row?.name ?? circled.properties.geoid, mainPlace(row));
+      return;
+    }
     const tract = tractsOn() ? hit("tract-fill") : undefined;
     if (tract) {
       const id = tract.properties.geoid;
@@ -877,11 +1153,21 @@ export async function createMap({ container, legend, tooltip, counties, onSelect
   });
   map.getCanvas().addEventListener("mouseleave", hideTooltip);
 
+  // One handler, so a dot or circle drawn over a county wins over the county.
   // During a movie a stray click must not stop it by opening a county.
-  map.on("click", "county-fill", (e) => {
-    if (state.mode !== "movie") onSelect(e.features[0].properties.geoid);
+  map.on("click", (e) => {
+    const hit = (layer) => (map.getLayer(layer)
+      ? map.queryRenderedFeatures(e.point, { layers: [layer] })[0] : undefined);
+    if (state.mode === "movie") return;
+    const downtown = state.downtowns.length && state.mode === "normal" ? hit("downtown-dot") : undefined;
+    if (downtown) return zoomToDowntown(downtown.properties.id);
+    const circled = highlightsOn() ? hit("highlight-circle") : undefined;
+    if (circled) return onSelect(circled.properties.geoid);
+    const tract = tractsOn() ? hit("tract-fill") : undefined;
+    if (tract) return onSelect(tract.properties.geoid.slice(0, 5));
+    const county = hit("county-fill");
+    if (county) onSelect(county.properties.geoid);
   });
-  map.on("click", "tract-fill", (e) => onSelect(e.features[0].properties.geoid.slice(0, 5)));
 
   // ---- tracts --------------------------------------------------------------
 
@@ -945,13 +1231,35 @@ export async function createMap({ container, legend, tooltip, counties, onSelect
   });
 
   return {
-    setMetric(key) {
+    // The measure on the map and, for one with two sides, which side.
+    setMetric(key, side = "gain") {
       endMode();
       state.metric = key;
+      state.side = METRICS[key].diverging ? side : null;
       computeScale();
       repaint();
       updateArrows({ fit: true });
+      drawHighlights();
     },
+    // The biggest gains or losses on the list, biggest first:
+    // [{ geoid, size (sets the circle), text (the figure shown) }].
+    setHighlights(items) {
+      state.highlights = items ?? [];
+      drawHighlights();
+      renderLegend();
+    },
+    // The downtowns to mark, from downtowns.json; none to clear them.
+    setDowntowns(list) {
+      const ids = (list ?? []).map((d) => d.id).join();
+      if (ids === state.downtowns.map((d) => d.id).join()) return;
+      state.downtowns = list ?? [];
+      drawDowntowns();
+      renderLegend();
+    },
+    zoomToDowntown,
+    // The colour the map gives a value of the current measure, for the
+    // slider's track.
+    colorFor,
     setMatches(geoids) {
       state.matches = geoids;
       applyMatches();
@@ -959,6 +1267,7 @@ export async function createMap({ container, legend, tooltip, counties, onSelect
     async select(geoid, loadRows) {
       endMode();
       state.selected = geoid;
+      drawHighlights();
       if (!geoid) {
         clearTracts();
         updateArrows();
@@ -977,6 +1286,7 @@ export async function createMap({ container, legend, tooltip, counties, onSelect
       state.focusState = stateFips || "";
       // With arrows on, the view then widens to take in where movers went.
       updateArrows({ fit: true });
+      drawHighlights();
       const bounds = !stateFips ? US_BOUNDS
         : STATE_BOUNDS[stateFips] ?? boundsOf((p) => p.state_fips === stateFips);
       if (bounds) map.fitBounds(bounds, { padding: stateFips ? 40 : countryPadding(), duration: 600 });
@@ -984,6 +1294,7 @@ export async function createMap({ container, legend, tooltip, counties, onSelect
     setArrowsHidden(hidden) {
       state.arrowsHidden = hidden;
       if (state.mode === "normal") updateArrows();
+      drawHighlights();
     },
     playSequence,
     startMovie,
