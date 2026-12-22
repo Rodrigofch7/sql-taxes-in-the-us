@@ -28,6 +28,9 @@ function sourceLine(codes, meta) {
     "acs-trend": `US Census Bureau, American Community Survey ${period(meta.first_year)} to ${period(meta.latest_year)}`,
     permits: `US Census Bureau, Building Permits Survey ${meta.permit_years[0]}–${meta.permit_years[1]}`,
     cpi: "US Bureau of Labor Statistics, consumer price index",
+    pep: `US Census Bureau, Vintage ${meta.migration_years[1]} population estimates, ` +
+      `July ${meta.migration_years[0]} to July ${meta.migration_years[1]}`,
+    irs: `IRS Statistics of Income, migration data from tax returns filed ${meta.irs_years[0]}–${meta.irs_years[1]}`,
   };
   const parts = (codes ?? "acs-latest").split("+").map((code) => {
     if (!names[code]) throw new Error(`Unknown chart source: ${code}`);

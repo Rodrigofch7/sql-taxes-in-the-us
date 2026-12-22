@@ -409,3 +409,144 @@ td.empty { text-align: center; padding: 28px; white-space: normal; color: var(--
 .prose .toc { background: var(--surface); border: 1px solid var(--grid); border-radius: 12px; padding: 12px 18px; margin: 0 0 8px; font-size: 14px; }
 .prose .toc ol { margin: 4px 0 0; padding-left: 20px; }
 .prose details.fine-print summary { cursor: pointer; color: var(--accent); font-weight: 500; }
+
+/* ---- biggest city, place search, migration -------------------------------- */
+
+.search-label { font-weight: 600; color: var(--text) !important; font-size: 14px !important; }
+#place-search { width: 100%; }
+
+/* The biggest city and metro area, right under a county's name. */
+.place-line { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 2px 0 6px; font-size: 15px; }
+.place-line span:last-child { color: var(--text-secondary); }
+
+/* The biggest city under a county's name in the results table. */
+.place-sub { display: block; font-weight: 400; font-size: 12px; color: var(--text-muted); }
+
+/* Two-sided legend: what each end of the scale means. */
+.legend-poles { display: flex; justify-content: space-between; gap: 10px; margin-top: -2px; color: var(--text-secondary); font-size: 11px; }
+.legend-pole:last-child { text-align: right; }
+.swatch.line { height: 4px; border: 0; border-radius: 2px; }
+
+.moves { margin-top: 4px; }
+.moves-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 6px 24px; margin: 8px 0; }
+.moves-list h4 { margin: 0 0 4px; font-size: 13px; }
+.moves-list ol { margin: 0; padding-left: 20px; }
+.moves-list li { margin: 0 0 6px; }
+.move-figures { font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.nowrap { white-space: nowrap; }
+
+/* ---- show a little, then more on request ---------------------------------- */
+
+.metric-note #metric-more { margin-left: 2px; font-size: 12px; }
+
+.filters-box > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 14px;
+  font-weight: 600;
+}
+.filters-box > summary::-webkit-details-marker { display: none; }
+.filters-box > summary::before { content: "▸"; color: var(--text-muted); width: 10px; }
+.filters-box[open] > summary::before { content: "▾"; }
+.filters-box > summary .filter-status { margin: 0; font-weight: 600; }
+.filters-head { align-items: flex-start; gap: 10px; margin: 10px 0 6px; }
+.filters-head .filter-intro { margin: 0; }
+
+.intro-lede strong { font-weight: 650; }
+.intro-more { margin-top: 2px; font-size: 14px; }
+.intro-more > summary { cursor: pointer; color: var(--accent); font-weight: 500; }
+.intro-more p, .intro-more ul { max-width: 80ch; }
+
+.results-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+
+/* County profile: short summary, then sections to open. */
+.read-more { margin: 2px 0 10px; font-size: 14px; }
+.fold { border-top: 1px solid var(--grid); padding: 2px 0; }
+.fold:last-child { border-bottom: 1px solid var(--grid); }
+.fold > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; padding: 10px 0; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::before { content: "▸"; color: var(--text-muted); font-size: 13px; width: 12px; }
+.fold[open] > summary::before { content: "▾"; }
+.fold > summary h3 { margin: 0; font-size: 16px; }
+.fold > summary:hover h3 { color: var(--accent); }
+.fold[open] { padding-bottom: 14px; }
+
+/* ---- legend extras --------------------------------------------------------- */
+
+.legend-more { margin-top: 6px; }
+.legend-more > summary { cursor: pointer; color: var(--accent); font-size: 12px; }
+.legend-list { margin: 4px 0 0; padding: 0; list-style: none; counter-reset: move; }
+.legend-list li { display: flex; align-items: center; gap: 6px; margin: 3px 0; color: var(--text-secondary); counter-increment: move; }
+.legend-list li::before { content: counter(move); width: 12px; text-align: right; color: var(--text-muted); font-size: 11px; }
+.legend-list strong { color: var(--text); font-variant-numeric: tabular-nums; }
+.width-key { margin-top: 8px; color: var(--text-secondary); }
+.width-samples { display: flex; align-items: flex-end; gap: 14px; margin-top: 4px; }
+.width-sample { display: flex; flex-direction: column; gap: 3px; }
+.width-line { width: 40px; border-radius: 3px; }
+.width-label { font-size: 11px; font-variant-numeric: tabular-nums; }
+
+/* ---- under the map: animations -------------------------------------------- */
+
+.map-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+  margin-top: -6px;
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+.tool-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.movie-group label { font-size: 13px; font-weight: 600; }
+.movie-group select { width: auto; max-width: 100%; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+button.primary:not(.active):hover:not(:disabled) { background: var(--accent); border-color: var(--accent); filter: brightness(0.92); }
+/* While the drawing runs or stays on the map, the button turns plain. */
+button.primary.active { background: var(--surface); color: var(--text); border-color: var(--axis); }
+button.primary.active:hover:not(:disabled) { background: var(--sunken); }
+.movie-player { display: flex; align-items: center; gap: 10px; flex: 1 1 100%; }
+.movie-player input[type="range"] { flex: 1; min-width: 120px; accent-color: var(--accent); padding: 0; border: 0; background: none; }
+#movie-play { min-width: 112px; }
+
+/* The year, big, in the map's bottom-left corner while a movie plays. */
+.map-stamp {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 2;
+  max-width: min(420px, calc(100% - 24px));
+  padding: 8px 14px 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  pointer-events: none;
+}
+.stamp-big { font-size: 40px; font-weight: 750; line-height: 1.05; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.stamp-small { font-size: 13px; color: var(--text-secondary); }
+.stamp-warning { margin-top: 6px; font-size: 12px; color: var(--text); background: var(--warning-bg); border: 1px solid var(--warning-border); border-radius: 8px; padding: 4px 8px; }
+
+/* On a phone the legend would cover half the map: it moves below it, and the
+   year takes the corner the legend leaves free. */
+@media (max-width: 600px) {
+  .map-card { height: auto; display: flex; flex-direction: column; }
+  #map { position: relative; inset: auto; height: 62vh; min-height: 320px; }
+  .legend {
+    position: static;
+    width: auto;
+    max-width: none;
+    border: 0;
+    border-top: 1px solid var(--grid);
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .map-stamp { top: 10px; bottom: auto; left: 10px; max-width: calc(100% - 70px); padding: 6px 10px; }
+  .stamp-big { font-size: 26px; }
+  .stamp-small { font-size: 12px; }
+}

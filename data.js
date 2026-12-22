@@ -69,6 +69,41 @@ export async function trends(geoids) {
   return geoids.flatMap((geoid) => trendsByGeoid.get(geoid) ?? []);
 }
 
+// Cities and towns of 10,000 or more: [{ name, geoid, population }].
+export const loadPlaces = () => table("places.json");
+
+// Year-by-year values for one of the map's movies, loaded when first played.
+const movieCache = new Map();
+export function loadMovie(name) {
+  if (!movieCache.has(name)) movieCache.set(name, fetchJson(`movies/${name}.json`));
+  return movieCache.get(name);
+}
+
+// Where movers went, loaded the first time it is needed.
+//   byCounty      geoid -> [{ partner, people_in, people_out, net }], biggest first
+//   states        [{ from_state, to_state, people_there, people_back, net }], biggest first
+//   countyPoints  geoid -> [lon, lat];  statePoints  state fips -> [lon, lat]
+let flowsPromise;
+
+export function flows() {
+  flowsPromise ??= fetchJson("flows.json").then((raw) => {
+    const rows = ({ columns, rows }) => rows.map((row) =>
+      Object.fromEntries(columns.map((column, i) => [column, row[i]])));
+    const byCounty = new Map();
+    for (const row of rows(raw.county)) {
+      if (!byCounty.has(row.geoid)) byCounty.set(row.geoid, []);
+      byCounty.get(row.geoid).push(row);
+    }
+    return {
+      byCounty,
+      states: rows(raw.state),
+      countyPoints: raw.county_points,
+      statePoints: raw.state_points,
+    };
+  });
+  return flowsPromise;
+}
+
 const tractCache = new Map();
 
 export function tracts(stateFips) {
