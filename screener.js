@@ -40,8 +40,9 @@ export function createScreener({ root, countiesById, onSort, onSelect }) {
     if (geoids !== current.geoids) current.showAll = false;
     current = { ...current, geoids, columns, metric, sort, dir, selected };
 
-    count.textContent = geoids.length === countiesById.size ? "All counties"
-      : `${geoids.length.toLocaleString("en-US")} matching ${geoids.length === 1 ? "county" : "counties"}`;
+    count.textContent = geoids.length === countiesById.size
+      ? `All ${geoids.length.toLocaleString("en-US")} counties`
+      : `${geoids.length.toLocaleString("en-US")} ${geoids.length === 1 ? "county matches" : "counties match"} your filters`;
 
     const head = document.createElement("tr");
     head.append(headerCell("name", "County", { sort, dir }, false));
@@ -90,7 +91,7 @@ export function createScreener({ root, countiesById, onSort, onSelect }) {
       const td = document.createElement("td");
       td.colSpan = columns.length + 1;
       td.className = "empty";
-      td.textContent = "No county passes every filter. Loosen one, or reset, to see results.";
+      td.textContent = "No county matches all your filters. Loosen one, or press Reset.";
       tr.append(td);
       tbody.append(tr);
     }

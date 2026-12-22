@@ -145,6 +145,7 @@ export async function createMap({ container, legend, tooltip, counties, onSelect
   }
 
   function applyMatches() {
+    renderLegend();
     if (!map.getSource("counties")) return;
     for (const county of counties) {
       map.setFeatureState({ source: "counties", id: county.geoid },
@@ -185,11 +186,21 @@ export async function createMap({ container, legend, tooltip, counties, onSelect
     none.append(swatch, document.createTextNode("No data"));
     legend.append(none);
 
+    // Counties the filters leave out are drawn almost transparent; say so.
+    if (state.matches !== null) {
+      const faded = div("legend-row");
+      const fadedSwatch = document.createElement("span");
+      fadedSwatch.className = "swatch faded";
+      fadedSwatch.style.background = colors[Math.floor(colors.length / 2)];
+      faded.append(fadedSwatch, document.createTextNode("Faded: not on your list"));
+      legend.append(faded);
+    }
+
     legend.append(div("legend-note",
       state.tractState && metric.tract === false
-        ? "County-level only: this measure is not published for tracts."
-        : tractsOn() ? "Tracts are coloured on the county scale."
-        : "Each step holds about a sixth of counties."));
+        ? "Whole counties only: there is no neighborhood figure for this."
+        : tractsOn() ? "Neighborhoods use the same color scale as counties."
+        : "Each color band holds about a sixth of counties."));
   }
 
   // ---- hover tooltip -------------------------------------------------------

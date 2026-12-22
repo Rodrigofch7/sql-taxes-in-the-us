@@ -76,13 +76,19 @@ function buildControls(states) {
   for (const s of states) stateSelect.append(new Option(s.name, s.state_fips));
 
   const filterBox = $("#filters");
-  for (const f of FILTERS) {
+  const groups = [[">=", "At least"], ["<=", "At most"]];
+  const ordered = groups.flatMap(([op]) => FILTERS.filter((f) => f.op === op));
+  for (const f of ordered) {
+    const heading = groups.find(([op]) => op === f.op)[1];
+    if (f === ordered.find((g) => g.op === f.op)) filterBox.append(Object.assign(document.createElement("div"), {
+      className: "filter-group", textContent: heading,
+    }));
     const label = document.createElement("label");
     label.className = "filter";
     const text = document.createElement("span");
     text.textContent = f.label;
     const field = document.createElement("span");
-    field.className = "field";
+    field.className = f.unit.length > 1 ? "field wide-unit" : "field";
     const input = document.createElement("input");
     input.type = "number";
     input.step = f.step;
@@ -114,22 +120,22 @@ function syncControls(state, meta) {
     input.closest(".filter").classList.toggle("on", state.filters[f.key] != null);
   }
   const n = activeFilters(state);
-  $("#filter-count").textContent = n ? `${n} active` : "none active";
+  $("#filter-count").textContent = n ? `${n} filter${n === 1 ? "" : "s"} on` : "no filters on";
 }
 
 // Headline numbers for whatever the filters currently let through.
 function renderSummary(rows, all, metricKey) {
   const metric = METRICS[metricKey];
   const tiles = [
-    ["Counties", format(rows.length, "int"), `of ${format(all.length, "int")}`],
-    ["Residents", format(rows.reduce((sum, r) => sum + (r.population ?? 0), 0), "compact"),
-      `of ${format(all.reduce((sum, r) => sum + (r.population ?? 0), 0), "compact")}`],
-    [`Median ${metric.short.toLowerCase()}`, format(data.median(rows.map((r) => r[metricKey])), metric.fmt),
-      `all counties ${format(data.median(all.map((r) => r[metricKey])), metric.fmt)}`],
+    ["Counties on the list", format(rows.length, "int"), `out of ${format(all.length, "int")}`],
+    ["People living there", format(rows.reduce((sum, r) => sum + (r.population ?? 0), 0), "compact"),
+      `out of ${format(all.reduce((sum, r) => sum + (r.population ?? 0), 0), "compact")}`],
+    [metric.label, format(data.median(rows.map((r) => r[metricKey])), metric.fmt),
+      `typical on the list · all US ${format(data.median(all.map((r) => r[metricKey])), metric.fmt)}`],
   ];
   if (metricKey !== "gross_rent_yield") {
-    tiles.push(["Median gross yield", format(data.median(rows.map((r) => r.gross_rent_yield)), "pct1"),
-      `all counties ${format(data.median(all.map((r) => r.gross_rent_yield)), "pct1")}`]);
+    tiles.push([METRICS.gross_rent_yield.label, format(data.median(rows.map((r) => r.gross_rent_yield)), "pct1"),
+      `typical on the list · all US ${format(data.median(all.map((r) => r.gross_rent_yield)), "pct1")}`]);
   }
   const box = $("#summary");
   box.replaceChildren();
@@ -146,10 +152,36 @@ function renderSummary(rows, all, metricKey) {
   }
 }
 
+// ---- first-visit introduction ----------------------------------------------
+
+// Shown until the reader hides it; remembered in this browser only.
+function setUpIntro() {
+  const intro = $("#intro");
+  const remember = (hidden) => {
+    try { localStorage.setItem("intro-hidden", hidden ? "1" : "0"); } catch { /* private mode */ }
+  };
+  let dismissed = false;
+  try { dismissed = localStorage.getItem("intro-hidden") === "1"; } catch { /* private mode */ }
+  // A link to one county should open on that county, not on the introduction.
+  const linksToCounty = /(^|[#&])c=\d{5}/.test(location.hash);
+  intro.hidden = dismissed || linksToCounty;
+  $("#intro-close").addEventListener("click", () => {
+    intro.hidden = true;
+    remember(true);
+    $("#metric").focus();
+  });
+  $("#intro-open").addEventListener("click", () => {
+    intro.hidden = false;
+    remember(false);
+    intro.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+}
+
 // ---- main ------------------------------------------------------------------
 
 async function main() {
   const status = $("#status");
+  setUpIntro();
   let state = readHash();
 
   const [counties, states, meta] = await Promise.all([
@@ -161,8 +193,10 @@ async function main() {
   const names = $("#county-names");
   for (const c of counties) names.append(new Option(c.name));
   $("#vintage").textContent =
-    `American Community Survey ${period(meta.latest_year)}; ` +
-    `building permits ${meta.permit_years[0]}–${meta.permit_years[1]}. Built ${meta.built}.`;
+    `Data: Census Bureau American Community Survey, ${period(meta.latest_year)} average; ` +
+    `building permits ${meta.permit_years[0]}–${meta.permit_years[1]}. Last updated ${meta.built}.`;
+  $("#growth-span").textContent =
+    `${meta.latest_year - meta.first_year}-year totals (${period(meta.first_year)} to ${period(meta.latest_year)})`;
 
   const select = (geoid) => update({ county: geoid, compare: [] });
 
@@ -204,6 +238,11 @@ async function main() {
     });
     map.setMatches(geoids.length === counties.length ? null : new Set(geoids));
     renderSummary(geoids.map((g) => countiesById.get(g)), counties, state.metric);
+    const listed = state.reliable ? data.screen(counties, state.filters, {
+      state: state.st, sort: state.sort, dir: state.dir, reliableOnly: false,
+    }) : geoids;
+    const rough = listed.filter((g) => countiesById.get(g).low_reliability).length;
+    $("#reliable-count").textContent = rough ? `(${format(rough, "int")} on the list)` : "(none on the list)";
     screener.render({ geoids, metric: state.metric, sort: state.sort, dir: state.dir, selected: state.county });
 
     const inProfile = Boolean(state.county);
@@ -213,7 +252,7 @@ async function main() {
     if (shown.county !== state.county) {
       map.select(state.county || null, data.tracts).catch((error) => {
         console.error(error);
-        status.textContent = "Tract detail could not be loaded for this state.";
+        status.textContent = "Neighborhood detail could not be loaded for this state. The county figures still work.";
         status.hidden = false;
       });
     }
@@ -222,7 +261,7 @@ async function main() {
 
     if (inProfile && (shown.county !== state.county || shown.compare !== state.compare.join())) {
       profile.render(state.county, state.compare);
-      if (shown.county !== undefined) $("#profile").scrollIntoView({ behavior: "smooth", block: "nearest" });
+      $("#profile").scrollIntoView({ behavior: "smooth", block: shown.county === undefined ? "start" : "nearest" });
     }
 
     shown = { metric: state.metric, st: state.st, county: state.county, compare: state.compare.join() };
@@ -265,7 +304,7 @@ async function main() {
 main().catch((error) => {
   console.error(error);
   const status = $("#status");
-  status.textContent = `The data could not be loaded: ${error.message}`;
+  status.textContent = `Sorry, the data did not load (${error.message}). Try reloading the page.`;
   status.classList.add("error");
   status.hidden = false;
 });

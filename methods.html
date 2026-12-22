@@ -3,136 +3,329 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Methods and caveats · US Property Tax and Housing Screener</title>
+  <title>How it works · US Property Tax and Housing Screener</title>
+  <meta name="description" content="What every number on the screener means, where it comes from, and the ways it can mislead you, in plain English.">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="./"><span>Property Tax and Housing Screener</span></a>
-    <nav><a href="./">Screener</a><a href="findings.html">Findings</a></nav>
+    <a class="brand" href="./">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+        <path d="M3 11.2 12 4l9 7.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="6" y="13" width="3" height="7" rx="1" fill="currentColor"/>
+        <rect x="10.5" y="10.5" width="3" height="9.5" rx="1" fill="currentColor"/>
+        <rect x="15" y="15" width="3" height="5" rx="1" fill="currentColor"/>
+      </svg>
+      <span>Property Tax and Housing Screener</span>
+    </a>
+    <nav><a href="./">Screener</a><a href="findings.html">Findings</a><a href="methods.html" aria-current="page">How it works</a></nav>
   </header>
 
   <main class="prose">
-    <h1>Methods and caveats</h1>
-    <p>
-      This tool compares US counties and census tracts on property tax, rent, prices and how much
-      housing gets built. It is a screening aid: it narrows a long list of places to a short one.
-      It does not replace checking the actual tax bill, rent roll and zoning for a specific property.
+    <h1>How it works, in plain English</h1>
+    <p class="lede">
+      This site puts public data on every US county side by side, so you can narrow more than
+      3,000 counties down to a handful worth a closer look. This page explains what each number
+      means, where it comes from, and the ways it can mislead you.
     </p>
 
-    <h2 id="tax">What the tax figures mean</h2>
+    <nav class="toc" aria-label="On this page">
+      <strong>On this page</strong>
+      <ol>
+        <li><a href="#short">The short version</a></li>
+        <li><a href="#traps">Three things that trip people up</a></li>
+        <li><a href="#tax">Why the tax figures can understate what you would pay</a></li>
+        <li><a href="#measures">What each number means</a></li>
+        <li><a href="#sources">Where the numbers come from</a></li>
+        <li><a href="#fine-print">The fine print</a></li>
+        <li><a href="#words">Words you will see</a></li>
+      </ol>
+    </nav>
+
+    <h2 id="short">The short version</h2>
     <p>
-      Every tax figure here comes from the American Community Survey, which asks
-      <strong>owner-occupiers</strong> what they paid in real estate taxes last year. That makes it
-      a measure of what current residents pay, not of what a new owner or a landlord would pay.
+      <strong>What it is good for:</strong> making a shortlist. You can spot places where taxes,
+      rents, prices, growth and new building line up the way you want, then dig deeper into those.
     </p>
-    <p>The gap differs from state to state, because the law treats owners differently:</p>
+    <p>
+      <strong>What it cannot do:</strong> tell you what a particular property will cost or earn.
+      Before you buy, you still need the real tax bill, an insurance quote, today's rents and
+      prices, and the local rules for landlords. Every county profile ends with that checklist.
+    </p>
+
+    <h2 id="traps">Three things that trip people up</h2>
+    <ul class="callouts">
+      <li>
+        <strong>The tax rate is what homeowners pay, not what landlords pay.</strong>
+        It comes from a survey of people who own the home they live in. A landlord or a new buyer
+        often pays more, and how much more depends on the state. <a href="#tax">More on this below.</a>
+      </li>
+      <li>
+        <strong>A high rent yield often means a cheap place that is shrinking.</strong>
+        Rents differ much less from place to place than home prices do: they cannot fall far below
+        what it costs to run a building, but prices in a declining town can. So the highest yields
+        are in cheap places, which are far more likely to be losing people and to have more poverty
+        and more empty rentals. Always read yield next to population change and empty rentals.
+        <a href="findings.html#high-yield-marks-shrinking-markets">See the numbers.</a>
+      </li>
+      <li>
+        <strong>Every number is a few years old.</strong>
+        Each figure is an average of Census survey answers collected over five years (the
+        latest set covers 2020 through 2024). Home prices and rents rose fast in those years,
+        so today's are likely higher than what you see here.
+      </li>
+    </ul>
+
+    <h2 id="tax">Why the tax figures can understate what you would pay</h2>
+    <p>
+      The Census Bureau's American Community Survey asks people who own and live in their home
+      what they paid in property tax last year. So every tax figure here describes current
+      homeowners. It is not what a new buyer or a landlord would pay, because state laws often
+      treat them differently in three ways:
+    </p>
     <ul>
-      <li><strong>Assessment caps.</strong> Some states limit how fast a home's taxable value can
-        rise while the owner stays put, and reset it at sale. A buyer then pays tax on the purchase
-        price while neighbours pay on a much older value.</li>
-      <li><strong>Homestead exemptions.</strong> Many states cut the bill for a primary residence.
-        A rental or second home does not qualify.</li>
-      <li><strong>Property classes.</strong> Some states tax rental, commercial and owner-occupied
-        property at different rates. South Carolina, for example, assesses an owner-occupied home
-        at 4% of its value and a rental at 6%, and exempts only the owner-occupied home from school
-        operating taxes.</li>
+      <li><strong>Caps on rising values.</strong> Some states limit how fast a home's taxable
+        value can climb while the owner stays put, then reset it when the home sells. California
+        and Florida are the best-known cases. A buyer pays tax on the purchase price, while
+        neighbors who bought years ago pay on a much older, lower value.</li>
+      <li><strong>Discounts for your main home.</strong> Many states cut the tax on a home you
+        live in (a "homestead exemption"). Texas, for example, takes the first $140,000 of a
+        homeowner's value off the school tax. A rental or a second home does not qualify.</li>
+      <li><strong>Different rates for different kinds of property.</strong> Some states tax
+        rentals harder than homes people live in. In Alabama, a rented-out home is taxed on 20% of
+        its value and an owner-occupied one on 10%; in Mississippi it is 15% against 10%. In South
+        Carolina it is 6% against 4%, and owner-occupied homes are also exempt from the property tax
+        that pays for running schools. In Michigan, rentals pay up to 18 mills ($18 per $1,000 of
+        taxable value) of school tax that owner-occupied homes do not.</li>
     </ul>
     <p>
-      So the rate shown is not just too low for an investor by a fixed amount. In some states a
-      rental pays about the same as an owner-occupier; in others it pays two to three times as
-      much. A ranking by this rate partly ranks states by how generously they treat owner-occupiers.
-      Look up the local assessor's rules for a non-homestead property before relying on it.
+      So the rate shown is not simply too low by a fixed amount. In some states a rental pays
+      about the same as a homeowner; in others, such as Alabama and South Carolina, it can pay
+      twice as much or more. That means a ranking by this rate partly ranks states by how
+      generously they treat homeowners. Before relying on it, look up the county assessor's rules
+      for a property that is not your main home.
     </p>
     <p>
-      A low tax rate is also not a better deal in itself. Buyers pay more for a home with a low
-      tax bill, so much of the difference is already in the price. What matters is the rate a new
-      owner will face, whether it is likely to change, and what the tax pays for.
+      A low tax rate is not automatically a better deal, either. Buyers tend to pay more for homes
+      with low tax bills, so part of the saving, often much of it, is already in the price. What matters is the
+      rate you would face as a new owner, whether it is likely to change, and what the tax pays
+      for, such as schools and roads.
     </p>
 
-    <h2>Measures</h2>
-    <table>
-      <thead><tr><th>Measure</th><th>How it is calculated</th></tr></thead>
-      <tbody>
-        <tr><th>Owner-occupier tax rate</th>
-          <td>Total real estate taxes paid by owner-occupiers ÷ total value of their homes.</td></tr>
-        <tr><th>Owner-occupier tax bill</th>
-          <td>Total real estate taxes paid ÷ number of owner-occupied homes.</td></tr>
-        <tr><th>Gross rent yield</th>
-          <td>12 × median contract rent ÷ median home value.</td></tr>
-        <tr><th>Gross yield minus owner tax rate</th>
-          <td>Gross rent yield minus the owner-occupier tax rate.</td></tr>
-        <tr><th>Rental vacancy rate</th>
-          <td>Vacant homes for rent ÷ (rented homes + vacant homes for rent + homes rented but
-            not yet occupied).</td></tr>
-        <tr><th>Price-to-income ratio</th>
-          <td>Median home value ÷ median income of all households.</td></tr>
-        <tr><th>Rent as share of income</th>
-          <td>12 × median gross rent ÷ median income of all households.</td></tr>
-        <tr><th>Growth after inflation</th>
-          <td>Total change between the first and latest survey periods, adjusted with the national
-            CPI-U. A 12-year total, not an annual rate.</td></tr>
-        <tr><th>Homes permitted per 1,000 existing</th>
-          <td>Average homes authorised by building permit per year over the latest five
-            years ÷ existing homes × 1,000.</td></tr>
-        <tr><th>Share of permits in 5+ unit buildings</th>
-          <td>Permitted homes in buildings of five or more ÷ all permitted homes, same years.</td></tr>
-        <tr><th>Percentile</th>
-          <td>The share of counties, nationally or in the same state, with a lower value. State
-            percentiles are not shown for states with fewer than five counties.</td></tr>
-      </tbody>
-    </table>
+    <h2 id="measures">What each number means</h2>
+    <p>
+      The names below are the ones you see on the map and in the table. "Typical" means the
+      middle value: line every home (or rent, or household) up from lowest to highest and take
+      the one in the middle. Statisticians call it the median.
+    </p>
 
-    <h2>Things to keep in mind</h2>
+    <div class="measure">
+      <h3>Property tax rate (homeowners)</h3>
+      <p>How much homeowners pay in property tax each year, as a share of what their homes are worth.</p>
+      <p class="how"><b>How it is worked out:</b> all the property tax that homeowners in the county
+        report paying, divided by the total value of their homes.</p>
+      <p class="example"><b>Example:</b> a $3,000 yearly tax bill on a $300,000 home is a 1% rate.</p>
+      <p class="watch"><b>Watch out:</b> landlords and new buyers often pay more (see
+        <a href="#tax">above</a>). The site uses totals rather than the typical tax bill because the
+        Census will not publish a typical bill above $10,000, which would distort the most expensive places.</p>
+    </div>
+
+    <div class="measure">
+      <h3>Property tax bill (homeowners)</h3>
+      <p>The average yearly property tax bill on a home lived in by its owner.</p>
+      <p class="how"><b>How it is worked out:</b> all the property tax homeowners report paying,
+        divided by the number of homes they own and live in.</p>
+      <p class="watch"><b>Watch out:</b> a big bill can come with a low rate, if homes are expensive.
+        <a href="findings.html#highest-bills-are-not-highest-rates">See the finding.</a></p>
+    </div>
+
+    <div class="measure">
+      <h3>Rent yield</h3>
+      <p>A year's rent as a share of what a home is worth: a rough measure of the return on a
+        rental before any costs. Investors call it the "gross" yield. It is not a cap rate: a cap
+        rate takes costs off first, so it is usually much lower.</p>
+      <p class="how"><b>How it is worked out:</b> 12 × the typical monthly rent ÷ the typical home value.</p>
+      <p class="example"><b>Example:</b> a $200,000 home that rents for $1,000 a month earns
+        $12,000 a year, a 6% yield.</p>
+      <p class="watch"><b>Watch out:</b> the highest yields are mostly in cheap places, often ones
+        that are losing people. Yield also compares the rent on rented homes with the value of owned homes,
+        which are often different kinds of building, and it ignores insurance, repairs, empty months
+        and mortgage costs. A ⚠ appears where the two are so different that the yield means little.</p>
+    </div>
+
+    <div class="measure">
+      <h3>Rent yield minus tax rate</h3>
+      <p>Rent yield with the homeowner tax rate taken off.</p>
+      <p class="watch"><b>Watch out:</b> this is still not a profit. It takes off one cost only,
+        at the homeowner rate, which a rental may not get.</p>
+    </div>
+
+    <div class="measure">
+      <h3>Empty rentals</h3>
+      <p>The share of rental homes that are sitting empty and waiting for a tenant. Investors call
+        it the rental vacancy rate.</p>
+      <p class="how"><b>How it is worked out:</b> empty homes for rent ÷ all rental homes (rented,
+        empty and for rent, or rented but not yet moved into).</p>
+      <p class="example"><b>Example:</b> 5% means one rental in 20 is empty and looking for a tenant.</p>
+      <p class="watch"><b>Watch out:</b> a high number can mean weak demand from tenants, but it
+        also runs high in some beach and college towns, so check year-round demand locally. Homes
+        kept for seasonal use are not counted here; they are in "All empty homes".</p>
+    </div>
+
+    <div class="measure">
+      <h3>Home price ÷ income</h3>
+      <p>How many years of income a typical home costs. Higher means harder to afford.</p>
+      <p class="how"><b>How it is worked out:</b> the typical home value ÷ the typical yearly income
+        of all households, renters included.</p>
+      <p class="example"><b>Example:</b> a $300,000 home where the typical household earns $75,000
+        a year is 4×: four years of income.</p>
+    </div>
+
+    <div class="measure">
+      <h3>Rent as share of income</h3>
+      <p>A year's typical rent, utilities included, as a share of the typical household's income.</p>
+      <p class="watch"><b>Watch out:</b> renters tend to earn less than the typical household, so the
+        real burden on them is higher than this.</p>
+    </div>
+
+    <div class="measure">
+      <h3>Typical home value, typical rent, typical household income</h3>
+      <p>The middle value in each county. Home values are as estimated by the owners who live in
+        them. Rent is what the tenant pays the landlord, not counting utilities they pay separately.
+        Income is for all households over the past 12 months.</p>
+    </div>
+
+    <div class="measure">
+      <h3>Home value growth, rent growth, tax bill growth, population change</h3>
+      <p>How much each changed from the first survey period (2008–12) to the latest (2020–24).
+        Money figures are after inflation, so a rise means a real rise, not just higher prices
+        across the board.</p>
+      <p class="example"><b>In other words:</b> these are totals over 12 years, not yearly rates.
+        +24% over 12 years works out to under 2% a year.</p>
+      <p class="watch"><b>Watch out:</b> the starting years include the housing crash, so part of
+        the rise in hard-hit places is a recovery. A rising typical home value can also mean that
+        newer, pricier homes were built, not only that existing homes gained value. Rent growth
+        includes utilities, unlike "Typical rent".</p>
+    </div>
+
+    <div class="measure">
+      <h3>New homes a year (per 1,000)</h3>
+      <p>How many new homes got a building permit each year, for every 1,000 homes already there.</p>
+      <p class="how"><b>How it is worked out:</b> the average number of homes given a permit per
+        year over the latest five years ÷ the number of existing homes × 1,000.</p>
+      <p class="example"><b>Example:</b> 10 means about 1% more homes a year if everything
+        permitted gets built, before any demolitions.</p>
+      <p class="watch"><b>Watch out:</b> permits show where building is happening, not how strict
+        the local rules are. Few permits can mean few people want to move in, or that building is
+        hard. A rough test: few permits alongside low prices for local incomes suggests weak demand;
+        few permits alongside high prices suggests building is hard. Permit counts also leave out
+        mobile homes. For a landlord, lots of building means more competition for tenants.</p>
+    </div>
+
+    <div class="measure">
+      <h3>New homes in apartments</h3>
+      <p>The share of newly permitted homes that are in buildings of five or more homes.</p>
+    </div>
+
+    <div class="measure">
+      <h3>Homes that are rented, all empty homes, poverty rate, population</h3>
+      <p>The share of lived-in homes that are rented; the share of all homes standing empty,
+        including holiday and second homes (so it runs high in resort areas); the share of people
+        below the federal poverty line; and the number of residents.</p>
+    </div>
+
+    <div class="measure">
+      <h3>"Higher than 87% of US counties"</h3>
+      <p>Where a county ranks: the share of counties with a lower figure. At the very top or bottom
+        it says "among the highest" or "among the lowest". A version for the county's own state
+        appears only in states with at least five counties.</p>
+    </div>
+
+    <h2 id="sources">Where the numbers come from</h2>
     <ul>
-      <li><strong>High yield mostly marks cheap markets.</strong> Rents cannot fall far below the
-        cost of running a building, while prices in a declining place can. So the highest yields
-        are concentrated in places that are losing people and have high poverty and vacancy. Read
-        yield next to population growth and rental vacancy, not on its own.</li>
-      <li><strong>Yield is a rough proxy.</strong> It divides the rent of rented homes by the value
-        of owned homes, which are different buildings. It ignores vacancy, maintenance, insurance
-        and financing. "Gross yield minus owner tax rate" removes one cost only and is not a net yield.</li>
-      <li><strong>Every figure is a five-year average.</strong> "2020–24" means survey responses
-        from 2020 to 2024, in 2024 dollars. Home values and rents rose quickly in those years, so
-        the figures sit below today's prices.</li>
-      <li><strong>The starting period includes the housing bust.</strong> Growth is measured from
-        2008–12. Places where prices fell hardest then show the largest gains, and part of that is
-        recovery.</li>
-      <li><strong>Growth mixes appreciation with new building.</strong> A rising median home value
-        can mean existing homes gained value, or that newer, dearer homes were added.</li>
-      <li><strong>Adjacent periods share a year.</strong> The four periods are 2008–12, 2012–16,
-        2016–20 and 2020–24. Each shares its first year with the one before, so neighbouring
-        points on a trend chart are not fully independent.</li>
-      <li><strong>How older home values are adjusted.</strong> Before its 2018–22 release the
-        Census did not adjust home values for inflation within a five-year period, as it did for
-        rent and income. Older home values are scaled here by the ratio of the final year's CPI
-        to the period's average CPI so that all figures are in final-year dollars.</li>
-      <li><strong>Why the tax rate uses totals, not medians.</strong> The Census caps the published
-        median tax at $10,001 and the median home value at $2,000,001. In the most expensive places
-        the medians sit on those caps, so a rate built from them is wrong. Totals are not capped.</li>
-      <li><strong>Capped values are marked.</strong> Where a median home value or rent is at a
-        Census cap, measures that use it carry a ⚠. Where it is at the Census floor ($9,999 for
-        value, $99 for rent), ratios built on it are left blank.</li>
-      <li><strong>Small samples are marked.</strong> A ⚠ also appears where the margin of error on
-        home value, rent or tax implies a coefficient of variation above 30%, where a home value
-        or rent median is published without a margin of error, or where fewer than 100 rented
-        or 100 owned homes stand behind the figures. This is common for tracts and small rural counties, and tract
-        yields in particular should be read as rough.</li>
-      <li><strong>No trend for tracts.</strong> Tract boundaries were redrawn in 2020, so an older
-        tract with the same code can cover different land. Tracts show the latest period only.</li>
-      <li><strong>No trend where county boundaries changed.</strong> Connecticut replaced its eight
-        counties with nine planning regions in 2022. Bedford County, Virginia, absorbed the city of
-        Bedford in 2013, and five areas in Alaska were redrawn or split. Growth measures are blank for all of these.</li>
-      <li><strong>Permits are not zoning.</strong> Permit counts show where housing is being built,
-        which follows demand at least as much as rules: most places with few permits are places
-        few people are moving to. For a landlord, many permits also mean competing supply. The
-        counts include estimates for permit offices that did not report. About 3% of counties
-        have no permit data, and 27 counties, including all of Connecticut, have fewer than five
-        years of it; those are marked.</li>
-      <li><strong>Missing figures and filters.</strong> A county with no figure for a measure is
-        left out when you filter on that measure.</li>
-      <li><strong>Puerto Rico is not included.</strong></li>
+      <li><strong>American Community Survey.</strong> The Census Bureau's largest yearly survey,
+        sent to about 3.5 million addresses a year. One year's answers are too few for small
+        counties, so the Census pools five years into one estimate. This site uses four of those
+        five-year sets: 2008–12, 2012–16, 2016–20 and 2020–24. Nearly every number here comes from it.</li>
+      <li><strong>Building Permits Survey.</strong> The Census Bureau's yearly count of new homes
+        approved by local permit offices, county by county.</li>
+      <li><strong>Inflation.</strong> The Bureau of Labor Statistics consumer price index for the
+        whole country (CPI-U), used to put older dollars into the latest period's dollars. Prices
+        rise at different speeds in different places, so "after inflation" means after national
+        inflation.</li>
+      <li><strong>Map.</strong> Census county and tract boundaries; the background map is from
+        OpenFreeMap, © OpenMapTiles, with data from OpenStreetMap.</li>
     </ul>
+
+    <h2 id="fine-print">The fine print</h2>
+    <ul>
+      <li><strong>Neighboring survey periods overlap.</strong> 2008–12, 2012–16, 2016–20 and
+        2020–24 each share a year with the one before, so the points on a trend chart are not
+        fully independent of each other.</li>
+      <li><strong>How older home values were adjusted.</strong> Until its 2018–22 release, the
+        Census did not adjust home values for inflation within each five-year period, though it did
+        for rent and income. This site scales older home values so that every figure in a period is
+        in that period's final-year dollars.</li>
+      <li><strong>Reporting limits.</strong> The Census does not publish a typical value beyond
+        certain limits. In the latest data a typical home value tops out at $2 million (it was
+        $1 million in the 2008–12 data), a typical rent at $3,500 ($2,000 in 2008–12) and a typical
+        tax bill at $10,000. Where a county sits on one of those limits, the numbers built on it
+        carry a ⚠. Where it sits at the bottom (under $10,000 for a home, under $100 for rent),
+        ratios built on it are left blank.</li>
+      <li><strong>Small samples.</strong> A ⚠ also marks a rough estimate: where the survey's
+        margin of error is wide (a coefficient of variation above 30%), where the Census publishes
+        no margin of error for a typical home value or rent, or where fewer than 100 rented or 100
+        owned homes stand behind the figure. This is common in small rural counties and in
+        neighborhoods, so read neighborhood yields as rough. The "Hide rough estimates" box
+        removes these counties from the list.</li>
+      <li><strong>Neighborhoods have no trend.</strong> The Census redrew its neighborhood areas
+        (tracts) in 2020, so an older tract with the same code can cover different ground.
+        Neighborhoods show the latest period only.</li>
+      <li><strong>Places whose borders changed have no trend.</strong> Connecticut replaced its
+        eight counties with nine planning regions in 2022. Bedford County, Virginia, took in the
+        city of Bedford in 2013, and five areas of Alaska were redrawn or split in 2013 and 2019.
+        Growth figures are blank for all of these.</li>
+      <li><strong>Gaps in the permit data.</strong> The permit counts include Census estimates for
+        permit offices that did not report. About 3% of counties have no permit data at all, and
+        27, including all of Connecticut, have fewer than five years of it; those are marked ⚠.</li>
+      <li><strong>Counties with large tribal lands.</strong> In counties such as Apache County,
+        Arizona, much of the land is tribal trust land, which pays no county property tax and is
+        rarely for sale to outsiders. Very low tax rates and high yields there say little about a
+        home you could buy.</li>
+      <li><strong>Missing figures and filters.</strong> When you filter on a measure, a county with
+        no figure for it is left out.</li>
+      <li><strong>Puerto Rico is not included.</strong> There is no neighborhood or permit data for
+        it here, and its property tax system works differently.</li>
+    </ul>
+
+    <h2 id="words">Words you will see</h2>
+    <dl class="glossary">
+      <dt>County</dt>
+      <dd>The unit everything is compared by. Louisiana calls them parishes, Alaska has boroughs
+        and census areas, Virginia has independent cities and Connecticut now has planning regions;
+        all of them count as counties here.</dd>
+      <dt>Neighborhood (census tract)</dt>
+      <dd>A small area the Census draws to hold about 4,000 people (usually between 1,200 and
+        8,000). Click a county to see its neighborhoods on the map.</dd>
+      <dt>Homeowner (owner-occupier)</dt>
+      <dd>Someone who owns the home they live in, as opposed to a landlord or a tenant.</dd>
+      <dt>Typical (median)</dt>
+      <dd>The middle value: half are above it and half below. Unlike an average, a few
+        mansions cannot drag it up.</dd>
+      <dt>Average (mean)</dt>
+      <dd>The total divided by the count. Used for tax bills, where the typical value is capped,
+        and for the average home values in the Findings.</dd>
+      <dt>After inflation</dt>
+      <dd>Adjusted, using national inflation, so that older dollars are worth the same as recent
+        ones. A rise after inflation is a real increase, not just prices going up everywhere.</dd>
+      <dt>Five-year average</dt>
+      <dd>A figure built from survey answers collected over five years, such as 2020–24. It is
+        steadier than a single year, but older.</dd>
+      <dt>Building permit</dt>
+      <dd>Local government approval to build. Most permitted homes get built, but not all.</dd>
+      <dt>Yield</dt>
+      <dd>Yearly income from a property as a share of its price.</dd>
+    </dl>
 
     <h2>Sources</h2>
     <ul>
@@ -140,8 +333,12 @@
       <li>US Census Bureau, Building Permits Survey, annual county files.</li>
       <li>US Census Bureau, cartographic boundary files, 2024.</li>
       <li>US Bureau of Labor Statistics, CPI-U all items, annual average, retrieved through FRED.</li>
-      <li>US Census Bureau, ACS user note 2023-07, on inflation adjustment of home values.</li>
+      <li>US Census Bureau, ACS user note 2023-07, on adjusting home values for inflation.</li>
       <li>South Carolina Department of Revenue, on assessment ratios for owner-occupied and other homes.</li>
+      <li>Code of Alabama § 40-8-1, on property classes and assessment ratios.</li>
+      <li>Mississippi Department of Revenue, on property classes and assessment ratios.</li>
+      <li>Michigan Department of Treasury, on the principal residence exemption.</li>
+      <li>Texas Tax Code § 11.13(b), on the school homestead exemption.</li>
       <li>Basemap: OpenFreeMap, © OpenMapTiles, data from OpenStreetMap.</li>
     </ul>
     <p>

@@ -4,14 +4,22 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Findings · US Property Tax and Housing Screener</title>
-  <meta name="description" content="Eight things the data says about US property tax, rent yields and where homes get built, each with the chart and query behind it.">
+  <meta name="description" content="Eight things the data shows about US property tax, rents and where homes get built, each with the chart and the query behind it.">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="report.css">
 </head>
 <body class="report">
   <header class="topbar">
-    <a class="brand" href="./"><span>Property Tax and Housing Screener</span></a>
-    <nav><a href="./">Screener</a><a href="methods.html">Methods and caveats</a></nav>
+    <a class="brand" href="./">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+        <path d="M3 11.2 12 4l9 7.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="6" y="13" width="3" height="7" rx="1" fill="currentColor"/>
+        <rect x="10.5" y="10.5" width="3" height="9.5" rx="1" fill="currentColor"/>
+        <rect x="15" y="15" width="3" height="5" rx="1" fill="currentColor"/>
+      </svg>
+      <span>Property Tax and Housing Screener</span>
+    </a>
+    <nav><a href="./">Screener</a><a href="findings.html" aria-current="page">Findings</a><a href="methods.html">How it works</a></nav>
   </header>
 
   <main class="report-main">
@@ -19,31 +27,33 @@
       <div class="kicker">Findings</div>
       <h1>What the numbers say about property tax, rents and building in America</h1>
       <p class="dek">
-        Eight patterns in the county data, and what each one means for reading a tax rate
-        or a rent yield. Every number and chart is calculated from the data when this page
-        is built, and each finding shows the query behind it.
+        Eight patterns in the county data, and what each one means when you look at a tax rate
+        or a rent yield. Every number on this page is calculated straight from the data each
+        time the site is updated; none is typed in by hand.
       </p>
       <p class="dateline" id="dateline"></p>
     </header>
 
     <aside class="reader-note">
-      <strong>How to read this.</strong> Unless a finding says otherwise, "county" means a
-      county of at least 50,000 people. Those are under a third of all counties but hold most
-      of the population, and their figures are far less noisy. Each county counts once,
-      whatever its size. Findings about change over time leave out Connecticut, whose counties
-      were replaced by planning regions in 2022, and the few counties whose boundaries changed.
-      These are patterns, not advice about any place.
+      <strong>How to read this.</strong> Unless a finding says otherwise, "county" means a county
+      with at least 50,000 people. That is about a third of all counties, but they are home to
+      most Americans and their numbers are far more reliable. Each county counts once, whatever
+      its size. Comparisons over time leave out Connecticut, whose counties were replaced by
+      planning regions in 2022, and a handful of counties whose borders changed. These are
+      patterns across many places, not advice about any one of them.
     </aside>
+
+    <nav class="contents" id="contents" aria-label="Findings in this report" hidden></nav>
 
     <p id="status" class="muted" role="status">Loading…</p>
     <div id="findings"></div>
 
     <footer class="report-foot">
       <p>
-        Tax figures are what owner-occupiers pay; a landlord or new buyer often pays more.
-        Every figure is a five-year average and lags today's prices and rents.
-        <a href="methods.html">Read the methods and caveats</a>, or
-        <a href="./">explore the counties yourself</a>.
+        Tax figures are what homeowners pay; a landlord or new buyer often pays more.
+        Every figure is a five-year average and runs behind today's prices and rents.
+        <a href="methods.html">How to read the numbers</a> ·
+        <a href="./">Explore the counties yourself</a>
       </p>
       <p>This product uses Census Bureau data but is not endorsed or certified by the Census
         Bureau. Nothing here is investment, tax or legal advice.</p>
