@@ -1,6 +1,6 @@
 // The county profile: headline tiles, trend charts and a comparison.
 import { lineChart } from "./charts.js";
-import { METRICS, flagsFor, format, period, rankPhrase } from "./metrics.js";
+import { METRICS, aboutPeople, flagsFor, format, mainPlace, metroArea, period, rankPhrase, splitNote } from "./metrics.js";
 import { summarise } from "./summary.js";
 
 const MAX_COMPARE = 3;
@@ -18,7 +18,14 @@ const TILES = [
   { key: "real_home_value_growth" },
   { key: "population_growth" },
   { key: "permits_per_1000_units", pctl: "permits" },
+  { key: "net_migration_rate", pctl: "migration" },
+  { key: "jobs_per_resident" },
+  { key: "job_growth" },
+  { key: "unemployment_rate" },
 ];
+
+// How many partner counties to list on each side of "Where people moved".
+const MOVES_LISTED = 5;
 
 // What the data here cannot tell a buyer. Shown on every profile.
 const CHECKLIST = [
@@ -34,6 +41,7 @@ const CHECKLIST = [
 const GROWTH = {
   real_home_value_growth: ", after inflation",
   population_growth: " (total change)",
+  job_growth: " (total change)",
 };
 
 const CHARTS = [
@@ -43,6 +51,9 @@ const CHARTS = [
   { key: "real_median_household_income", title: "Typical household income", fmt: "usd", axisFmt: "usdk" },
 ];
 
+// The summary leads with moving, which the map opens on.
+const TOPIC_ORDER = ["Moving", "Tax", "Rent", "Prices", "Jobs", "Building", "Change"];
+
 const node = (tag, className, text) => {
   const el = document.createElement(tag);
   if (className) el.className = className;
@@ -50,13 +61,29 @@ const node = (tag, className, text) => {
   return el;
 };
 
-export function createProfile({ root, counties, states, meta, loadTrends, onClose, onCompare }) {
+export function createProfile({
+  root, counties, states, meta, loadTrends, loadFlows, onClose, onCompare, onSelect, onShowMoves,
+}) {
   const countiesById = new Map(counties.map((c) => [c.geoid, c]));
   const byName = new Map(counties.map((c) => [c.name, c.geoid]));
   const statesByFips = new Map(states.map((s) => [s.state_fips, s]));
   const countiesInState = new Map();
   for (const c of counties) countiesInState.set(c.state_fips, (countiesInState.get(c.state_fips) ?? 0) + 1);
   let token = 0;
+  // Sections the reader opened stay open when the page redraws (for example
+  // after adding a county to compare).
+  const opened = new Set();
+
+  // A section that starts closed, with its title as the thing to click.
+  function fold(key, title, ...children) {
+    const details = node("details", "fold");
+    details.open = opened.has(key);
+    details.addEventListener("toggle", () => (details.open ? opened.add(key) : opened.delete(key)));
+    const summary = node("summary");
+    summary.append(node("h3", null, title));
+    details.append(summary, ...children);
+    return details;
+  }
 
   const seriesColor = (i) =>
     getComputedStyle(document.documentElement).getPropertyValue(`--series-${i + 1}`).trim();
@@ -81,6 +108,11 @@ export function createProfile({ root, counties, states, meta, loadTrends, onClos
     }
     if (GROWTH[key] && county[key] != null) {
       lines.push(`${period(meta.first_year)} to ${period(meta.latest_year)}${GROWTH[key]}`);
+    }
+    if (key === "net_migration_rate" && county[key] != null) {
+      const [from, to] = meta.migration_years;
+      lines.push(`July ${from} to July ${to}: ${format(county.domestic_migration_rate, "pct1s")} from the rest of the US, ` +
+        `${format(county.international_migration_rate, "pct1s")} from abroad`);
     }
     if (key === "permits_per_1000_units" && county.multifamily_permit_share != null) {
       lines.push(`${format(county.multifamily_permit_share, "pct0")} of them in apartment buildings (5+ homes)`);
@@ -132,6 +164,87 @@ export function createProfile({ root, counties, states, meta, loadTrends, onClos
     return wrap;
   }
 
+  // "Austin, about 980,000 people" and the metro area, under the county's name.
+  function placeLine(county) {
+    const line = node("p", "place-line");
+    const city = mainPlace(county, { long: false });
+    if (city) {
+      const people = aboutPeople(county.main_place_population);
+      const about = county.main_place_kind === "unincorporated"
+        ? `${city}, an unincorporated community of about ${people} people`
+        : county.main_place_partial
+          ? `${city} (about ${people} of its people live in this county)`
+          : `${city}, about ${people} people`;
+      const part = node("span");
+      part.append(node("strong", null, "Biggest city: "), about);
+      line.append(part);
+    }
+    line.append(node("span", null, metroArea(county)));
+    return line;
+  }
+
+  // Where people moved from and to: two short lists from the IRS flows.
+  function movesSection(county) {
+    const wrap = node("div", "moves");
+    wrap.append(node("p", "muted",
+      "From IRS records of the addresses on tax returns filed a year apart. Each line is one other county: " +
+      "the people who moved here from it minus the people who moved there from here. The IRS leaves out " +
+      "people who don't file a tax return, and any pair of counties with fewer than 20 households moving " +
+      "between them in a year."));
+    const body = node("div", "moves-body");
+    body.append(node("p", "muted", "Loading…"));
+    wrap.append(body);
+    const show = node("button", "link-button", "Show these moves as arrows on the map");
+    show.type = "button";
+    show.addEventListener("click", onShowMoves);
+    wrap.append(show);
+
+    const fill = (flows) => {
+      const rows = flows.byCounty.get(county.geoid) ?? [];
+      if (!rows.length) {
+        body.replaceChildren(node("p", null,
+          "Too few moves were recorded between this county and any other county to show."));
+        show.hidden = true;
+        return;
+      }
+      const columns = [
+        ["Most people came from", rows.filter((r) => r.net > 0)],
+        ["Most people left for", rows.filter((r) => r.net < 0)],
+      ];
+      body.replaceChildren();
+      for (const [title, list] of columns) {
+        const box = node("div", "moves-list");
+        box.append(node("h4", null, title));
+        if (!list.length) {
+          box.append(node("p", "muted", "No county stands out."));
+        } else {
+          const ol = node("ol");
+          for (const r of list.slice(0, MOVES_LISTED)) {
+            const partner = countiesById.get(r.partner);
+            const li = node("li");
+            const link = node("button", "link-button", partner?.name ?? r.partner);
+            link.type = "button";
+            link.addEventListener("click", () => onSelect(r.partner));
+            li.append(link);
+            if (partner?.main_place) li.append(node("span", "muted", ` (${partner.main_place})`));
+            li.append(node("div", "move-figures",
+              `${r.net > 0 ? "+" : "−"}${aboutPeople(r.net)} people on balance: ` +
+              `${format(r.people_in, "int")} came here, ${format(r.people_out, "int")} went there`));
+            ol.append(li);
+          }
+          box.append(ol);
+        }
+        body.append(box);
+      }
+    };
+    loadFlows().then(fill).catch((error) => {
+      console.error(error);
+      body.replaceChildren(node("p", "muted", "The moves could not be loaded. The rest of the page still works."));
+      show.hidden = true;
+    });
+    return wrap;
+  }
+
   function trendTable(series) {
     const details = node("details", "table-view");
     details.append(node("summary", null, "Show these figures as a table"));
@@ -170,18 +283,40 @@ export function createProfile({ root, counties, states, meta, loadTrends, onClos
     back.addEventListener("click", onClose);
     const title = node("h2", null, county.name);
     header.append(back, title);
+    const where = placeLine(county);
 
     const facts = node("p", "muted",
       `${format(county.population, "int")} residents · typical home ${format(county.median_home_value, "usd")} · ` +
       `typical rent ${format(county.median_contract_rent, "usd")} a month before utilities · ` +
       `typical household income ${format(county.median_household_income, "usd")} a year`);
 
+    // One sentence per topic to start; "Read more" adds the rest.
     const summary = node("ul", "summary-text");
-    for (const { topic, text } of summarise(county, stateRow, meta)) {
+    const points = summarise(county, stateRow, meta)
+      .sort((a, b) => TOPIC_ORDER.indexOf(a.topic) - TOPIC_ORDER.indexOf(b.topic));
+    const rests = [];
+    for (const { topic, text } of points) {
+      const [first, rest] = splitNote(text);
       const item = node("li");
-      item.append(node("strong", null, `${topic}. `), text);
+      item.append(node("strong", null, `${topic}. `), first);
+      if (rest) {
+        const more = node("span", "summary-rest", ` ${rest}`);
+        more.hidden = true;
+        rests.push(more);
+        item.append(more);
+      }
       summary.append(item);
     }
+    const readMore = node("button", "link-button read-more", "Read more");
+    readMore.type = "button";
+    readMore.hidden = !rests.length;
+    readMore.setAttribute("aria-expanded", "false");
+    readMore.addEventListener("click", () => {
+      const open = readMore.getAttribute("aria-expanded") !== "true";
+      for (const rest of rests) rest.hidden = !open;
+      readMore.setAttribute("aria-expanded", String(open));
+      readMore.textContent = open ? "Read less" : "Read more";
+    });
 
     const tiles = node("div", "tiles");
     for (const t of TILES) tiles.append(tile(t, county, stateRow));
@@ -191,19 +326,25 @@ export function createProfile({ root, counties, states, meta, loadTrends, onClos
     const seen = new Set(TILES.flatMap((t) => (county[t.key] == null ? [] : flagsFor(county, t.key))));
     for (const flag of seen) warnings.append(node("p", "flag", `⚠ ${flag}`));
 
-    const trendHead = node("h3", null, `How things changed, ${period(meta.first_year)} to ${period(meta.latest_year)}`);
     const trendNote = node("p", "muted",
       `Each point is a five-year average ending in the year shown, in ${meta.latest_year} dollars (adjusted for inflation).`);
     const charts = node("div", "charts");
     const chartBoxes = CHARTS.map(() => node("div", "chart"));
     charts.append(...chartBoxes);
 
-    const checkHead = node("h3", null, "What this page can't tell you: check these yourself before you buy");
     const checklist = node("ul", "checklist");
     for (const item of CHECKLIST) checklist.append(node("li", null, item));
 
-    root.replaceChildren(header, facts, summary, warnings, tiles, trendHead, trendNote,
-      compareControl(county, compare), charts, checkHead, checklist);
+    const moves = movesSection(county);
+
+    const [y0, y1] = meta.irs_years;
+    const trends = fold("trends", `How things changed, ${period(meta.first_year)} to ${period(meta.latest_year)}`,
+      trendNote, compareControl(county, compare), charts);
+    root.replaceChildren(header, where, facts, summary, readMore,
+      fold("moves", `Where people moved from and to, ${y0}–${String(y1).slice(2)}`, moves),
+      fold("numbers", "All the numbers, and how they rank", warnings, tiles),
+      trends,
+      fold("checklist", "Before you buy: what to check yourself", checklist));
 
     const geoids = [geoid, ...compare];
     const rows = await loadTrends(geoids);
@@ -237,7 +378,7 @@ export function createProfile({ root, counties, states, meta, loadTrends, onClos
         })),
       });
     });
-    charts.after(trendTable(series));
+    trends.append(trendTable(series));
   }
 
   return { render };

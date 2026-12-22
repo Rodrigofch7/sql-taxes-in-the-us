@@ -5,8 +5,13 @@
 //   tract      false when the metric only exists for counties
 //   lowFirst   true when an investor reads a lower number as the better one,
 //              so sorting starts from the bottom
+//   diverging  true when zero is a real dividing line (gaining or losing
+//              people): the map then colors losses red and gains blue
+//   poles      for a diverging metric, what each side of zero means
+//   arrows     the map draws where people moved (IRS address changes)
 //   note       a plain explanation, shown under the "Color the map by" menu.
-//              {from} and {to} are replaced with the survey periods.
+//              {from} and {to} are replaced with the survey periods,
+//              {mig} with the migration window (see noteFor).
 
 export const METRICS = {
   effective_tax_rate_agg: {
@@ -63,7 +68,18 @@ export const METRICS = {
   },
   population_growth: {
     label: "Population change", short: "Pop. change", fmt: "pct0s", tract: false,
+    diverging: true, poles: ["Shrank", "Grew"],
     note: "How much the number of residents changed from {from} to {to}. The total change, not a yearly rate.",
+  },
+  net_migration_rate: {
+    label: "Net migration", short: "Net migration", fmt: "pct1s", tract: false,
+    diverging: true, arrows: true, poles: ["More left", "More arrived"],
+    note: "People who moved in minus people who moved out, {mig}, as a share of the population at the start. Counts moves from the rest of the US and from abroad, but not births and deaths. Example: +5% in a county of 100,000 means about 5,000 more people arrived than left.",
+  },
+  domestic_migration_rate: {
+    label: "Net moves within the US", short: "US moves", fmt: "pct1s", tract: false,
+    diverging: true, arrows: true, poles: ["More left", "More arrived"],
+    note: "Like net migration, but only moves between US counties: people who arrived from elsewhere in the US minus people who left for elsewhere in the US, {mig}. Leaving out arrivals from abroad shows where Americans themselves are choosing to go.",
   },
   permits_per_1000_units: {
     label: "New homes a year (per 1,000)", short: "New homes / 1,000", fmt: "num1", tract: false,
@@ -72,6 +88,19 @@ export const METRICS = {
   multifamily_permit_share: {
     label: "New homes in apartments", short: "In apartments", fmt: "pct0", tract: false,
     note: "The share of newly permitted homes that are in buildings of five or more homes.",
+  },
+  jobs_per_resident: {
+    label: "Jobs per 100 residents", short: "Jobs / 100 people", fmt: "per100", tract: false,
+    note: "People who work in the county, wherever they live, for every 100 people who live there, children and retirees included. 50 means one job for every two residents. Job centers that draw commuters score high; suburbs where people mostly sleep, and retirement areas, score low. An average over {to}.",
+  },
+  job_growth: {
+    label: "Job growth", short: "Job growth", fmt: "pct0s", tract: false,
+    diverging: true, poles: ["Fewer jobs", "More jobs"],
+    note: "How much the number of people working in the county changed from {from} to {to}. The total change, not a yearly rate.",
+  },
+  unemployment_rate: {
+    label: "Unemployment rate", short: "Unemployed", fmt: "pct1", tract: false, lowFirst: true,
+    note: "The share of people who want a job and are looking for one but don't have one. An average over {to}, so it can differ from today's rate. Whole counties only: for neighborhoods the survey's figure is too rough to use.",
   },
   renter_share: {
     label: "Homes that are rented", short: "Rented", fmt: "pct0",
@@ -91,6 +120,36 @@ export const METRICS = {
   },
 };
 
+// The headings of the "Color the map by" menu, each metric under exactly one.
+export const METRIC_GROUPS = [
+  ["Property tax", ["effective_tax_rate_agg", "mean_real_estate_taxes_paid", "real_tax_growth"]],
+  ["Rent and prices", ["gross_rent_yield", "net_of_tax_yield", "rental_vacancy_rate", "price_to_income",
+    "rent_to_income", "median_home_value", "median_contract_rent", "real_home_value_growth", "real_rent_growth"]],
+  ["People and moving", ["population", "population_growth", "net_migration_rate", "domestic_migration_rate"]],
+  ["Jobs and income", ["jobs_per_resident", "job_growth", "unemployment_rate", "median_household_income", "poverty_rate"]],
+  ["Homes and building", ["permits_per_1000_units", "multifamily_permit_share", "renter_share", "vacancy_rate"]],
+];
+
+// Measures that come from what homeowners pay, where the warning that a
+// landlord or new buyer often pays more applies.
+export const TAX_METRICS = ["effective_tax_rate_agg", "mean_real_estate_taxes_paid", "real_tax_growth", "net_of_tax_yield"];
+
+// "First sentence. The rest." -> ["First sentence.", "The rest."], so a note
+// can show its first sentence and keep the rest for whoever asks.
+export function splitNote(text) {
+  const match = /^(.+?[.!?])\s+(?=[A-Z0-9"“])([\s\S]*)$/.exec(text);
+  return match ? [match[1], match[2]] : [text, ""];
+}
+
+// A metric's note with its periods filled in.
+export function noteFor(key, meta) {
+  const [migFrom, migTo] = meta.migration_years ?? [];
+  return METRICS[key].note
+    .replaceAll("{from}", period(meta.first_year))
+    .replaceAll("{to}", period(meta.latest_year))
+    .replaceAll("{mig}", `from July ${migFrom} to July ${migTo}`);
+}
+
 // Screener filters: one bound each, in the direction an investor screens for.
 //   default   applied on first load and on reset; the user can clear it
 export const FILTERS = [
@@ -103,11 +162,17 @@ export const FILTERS = [
   { key: "growth_min", col: "real_home_value_growth", op: ">=", label: "Home value growth", unit: "%", scale: 0.01, step: 5 },
   { key: "rentg_min", col: "real_rent_growth", op: ">=", label: "Rent growth", unit: "%", scale: 0.01, step: 5 },
   { key: "permits_min", col: "permits_per_1000_units", op: ">=", label: "New homes / 1,000", unit: "", scale: 1, step: 1 },
+  { key: "mig_min", col: "net_migration_rate", op: ">=", label: "Net migration", unit: "%", scale: 0.01, step: 1 },
+  { key: "jobg_min", col: "job_growth", op: ">=", label: "Job growth", unit: "%", scale: 0.01, step: 5 },
+  { key: "unemp_max", col: "unemployment_rate", op: "<=", label: "Unemployment", unit: "%", scale: 0.01, step: 0.5 },
 ];
 
 export const DEFAULT_FILTERS = Object.fromEntries(
   FILTERS.filter((f) => f.default !== undefined).map((f) => [f.key, f.default])
 );
+
+// The table starts with a few columns; "Show more columns" adds the rest.
+export const BASIC_COLUMNS = ["net_migration_rate", "effective_tax_rate_agg", "gross_rent_yield", "population"];
 
 export const TABLE_COLUMNS = [
   "effective_tax_rate_agg",
@@ -116,6 +181,7 @@ export const TABLE_COLUMNS = [
   "price_to_income",
   "real_home_value_growth",
   "population_growth",
+  "net_migration_rate",
   "permits_per_1000_units",
   "population",
 ];
@@ -131,8 +197,11 @@ export function format(value, fmt) {
     case "pct1": return (100 * value).toFixed(1) + "%";
     case "pct0": return Math.round(100 * value) + "%";
     case "pct0s": return (value > 0 ? "+" : "") + Math.round(100 * value) + "%";
+    case "pct1s": return (value > 0 ? "+" : "") + (100 * value).toFixed(1) + "%";
+    case "per100": return String(Math.round(100 * value));
     case "ratio": return value.toFixed(1) + "×";
     case "num1": return value.toFixed(1);
+    case "num1s": return (value > 0 ? "+" : value < 0 ? "\u2212" : "") + Math.abs(value).toFixed(1);
     case "usd": return usd.format(value);
     case "usdk": return "$" + compact.format(value);
     case "int": return int.format(value);
@@ -157,8 +226,34 @@ export function rankPhrase(pctl, group = "US counties") {
   return share > 55 ? `higher than ${share}% of ${group}` : `lower than ${100 - share}% of ${group}`;
 }
 
+// A head count rounded for a sentence that says "about":
+// 49,123 -> "49,000"; 1,234 -> "1,200"; 87 -> "90".
+export function aboutPeople(value) {
+  const n = Math.abs(value);
+  const step = n >= 100 ? 10 ** (Math.floor(Math.log10(n)) - 1) : 10;
+  return format(Math.max(10, Math.round(n / step) * step), "int");
+}
+
 // "2008–12" for the five-year survey period ending in `year`.
 export const period = (year) => `${year - 4}–${String(year).slice(2)}`;
+
+// The county's biggest city, town or unincorporated community. With `long`,
+// says when it is unincorporated or only partly in the county.
+export function mainPlace(row, { long = false } = {}) {
+  if (!row?.main_place) return null;
+  if (!long) return row.main_place;
+  const notes = [];
+  if (row.main_place_kind === "unincorporated") notes.push("unincorporated");
+  if (row.main_place_partial) notes.push("partly in this county");
+  return notes.length ? `${row.main_place} (${notes.join(", ")})` : row.main_place;
+}
+
+// "Part of the Austin-Round Rock-San Marcos, TX metro area".
+export function metroArea(row) {
+  if (!row) return null;
+  if (!row.cbsa_name) return "Rural: not part of any metro or small-city area";
+  return `Part of the ${row.cbsa_name} ${row.cbsa_kind === "metro" ? "metro area" : "small-city area"}`;
+}
 
 // Plain-language data-quality warnings for a county or tract row.
 // A warning is only reported where it actually touches the metric being shown.
@@ -167,6 +262,8 @@ const RENT_BASED = ["median_contract_rent", "gross_rent_yield", "net_of_tax_yiel
 const SAMPLE_BASED = [
   ...new Set([...VALUE_BASED, ...RENT_BASED]),
   "effective_tax_rate_agg", "mean_real_estate_taxes_paid", "real_tax_growth", "rental_vacancy_rate",
+  // Few homes surveyed means few workers surveyed too.
+  "jobs_per_resident", "job_growth",
 ];
 const PERMIT_BASED = ["permits_per_1000_units", "multifamily_permit_share"];
 
@@ -193,7 +290,8 @@ export function flagsFor(row, key) {
   if (row.gross_rent_yield > MISMATCH_YIELD && touches(["gross_rent_yield", "net_of_tax_yield"])) {
     flags.push("The homes people rent here are very different from the homes people own, so this yield doesn't really describe either.");
   }
-  if (row.low_reliability && touches(SAMPLE_BASED)) {
+  if ((row.low_reliability && touches(SAMPLE_BASED))
+      || (row.unemployment_rough && touches(["unemployment_rate"]))) {
     flags.push("Rough estimate: few survey answers stand behind this figure, or its margin of error is wide or missing.");
   }
   if (row.permit_years != null && row.permit_years < 5 && touches(PERMIT_BASED)) {

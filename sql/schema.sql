@@ -21,6 +21,11 @@
 --     rental_vacancy_rate          for-rent units / all rental units
 --   Context
 --     poverty_rate, renter_share, vacancy_rate
+--   Work
+--     unemployment_rate            unemployed / civilian labour force (16 and over)
+--     unemployment_rough           that rate's margin of error is wide (CV > 30%)
+--     jobs_per_resident            people who work here (wherever they live) / residents;
+--                                  NULL for tracts, which the workplace table skips
 --   Data quality
 --     tax_topcoded, value_topcoded, rent_topcoded      median sits at the ACS cap
 --     value_bottomcoded, rent_bottomcoded              median sits at the ACS floor
@@ -99,6 +104,27 @@ SELECT * EXCLUDE (real_factor, value_factor, value_cap, rent_cap,
        poverty_count / NULLIF(poverty_universe, 0)        AS poverty_rate,
        renter_occupied_units / NULLIF(occupied_units, 0)  AS renter_share,
        vacant_units / NULLIF(housing_units, 0)            AS vacancy_rate,
+
+       -- work
+       unemployed / NULLIF(civilian_labor_force, 0)       AS unemployment_rate,
+       -- The Census formula for the margin of error of a proportion, falling
+       -- back to the ratio formula when the term under the root goes negative.
+       -- Rough when the margin is missing or the CV (MOE / 1.645 / rate)
+       -- tops 30%, the same bar as low_reliability below.
+       -- (MOE of the rate / rate simplifies to the root / unemployed.)
+       CASE WHEN NOT civilian_labor_force > 0 OR unemployed IS NULL THEN NULL
+            WHEN unemployed = 0 OR unemployed_moe IS NULL
+                 OR civilian_labor_force_moe IS NULL THEN true
+            ELSE sqrt(CASE
+                     WHEN pow(unemployed_moe, 2) >= pow(unemployed / civilian_labor_force, 2)
+                                                    * pow(civilian_labor_force_moe, 2)
+                     THEN pow(unemployed_moe, 2) - pow(unemployed / civilian_labor_force, 2)
+                                                    * pow(civilian_labor_force_moe, 2)
+                     ELSE pow(unemployed_moe, 2) + pow(unemployed / civilian_labor_force, 2)
+                                                    * pow(civilian_labor_force_moe, 2)
+                 END) / unemployed / 1.645 > 0.30
+       END                                                AS unemployment_rough,
+       workplace_workers / NULLIF(population, 0)          AS jobs_per_resident,
 
        -- data quality
        COALESCE(median_real_estate_taxes_paid >= 10001, false) AS tax_topcoded,

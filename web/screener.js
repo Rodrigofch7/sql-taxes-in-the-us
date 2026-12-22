@@ -1,5 +1,5 @@
 // The results table: sortable, capped for speed, exportable.
-import { METRICS, TABLE_COLUMNS, flagsFor, format } from "./metrics.js";
+import { BASIC_COLUMNS, METRICS, TABLE_COLUMNS, flagsFor, format, mainPlace } from "./metrics.js";
 
 const PAGE = 200;
 
@@ -8,11 +8,13 @@ export function createScreener({ root, countiesById, onSort, onSelect }) {
   const table = root.querySelector("#results");
   const more = root.querySelector("#show-more");
   const exportButton = root.querySelector("#export-csv");
+  const columnsButton = root.querySelector("#more-columns");
 
-  let current = { geoids: [], columns: [], showAll: false };
+  let current = { geoids: [], columns: [], showAll: false, allColumns: false };
 
+  // The measure on the map comes first, then the basic or the full set.
   function columnsFor(metric) {
-    return TABLE_COLUMNS.includes(metric) ? TABLE_COLUMNS : [metric, ...TABLE_COLUMNS];
+    return [...new Set([metric, ...(current.allColumns ? TABLE_COLUMNS : BASIC_COLUMNS)])];
   }
 
   function headerCell(key, label, { sort, dir }, numeric) {
@@ -61,6 +63,13 @@ export function createScreener({ root, countiesById, onSort, onSelect }) {
       const name = document.createElement("th");
       name.scope = "row";
       name.textContent = row.name;
+      const city = mainPlace(row);
+      if (city) {
+        const sub = document.createElement("span");
+        sub.className = "place-sub";
+        sub.textContent = city;
+        name.append(sub);
+      }
       tr.append(name);
 
       for (const key of columns) {
@@ -108,14 +117,23 @@ export function createScreener({ root, countiesById, onSort, onSelect }) {
     render(current);
   });
 
+  columnsButton.addEventListener("click", () => {
+    current.allColumns = !current.allColumns;
+    columnsButton.textContent = current.allColumns ? "Fewer columns" : "Show more columns";
+    columnsButton.setAttribute("aria-expanded", String(current.allColumns));
+    render(current);
+  });
+
   exportButton.addEventListener("click", () => {
     const keys = Object.keys(METRICS);
     const flagKeys = ["value_topcoded", "rent_topcoded", "low_reliability", "trend_unavailable", "permit_years"];
     const quote = (v) => (v == null ? "" : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
-    const lines = [["geoid", "name", ...keys, ...flagKeys].join(",")];
+    const placeKeys = ["main_place", "cbsa_name"];
+    const lines = [["geoid", "name", "biggest_city", "metro_area", ...keys, ...flagKeys].join(",")];
     for (const geoid of current.geoids) {
       const row = countiesById.get(geoid);
-      lines.push([geoid, row.name, ...keys.map((k) => row[k]), ...flagKeys.map((k) => row[k])].map(quote).join(","));
+      lines.push([geoid, row.name, ...placeKeys.map((k) => row[k]), ...keys.map((k) => row[k]),
+        ...flagKeys.map((k) => row[k])].map(quote).join(","));
     }
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));

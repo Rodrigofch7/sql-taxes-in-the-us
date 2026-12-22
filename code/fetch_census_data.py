@@ -53,12 +53,21 @@ VARIABLES = {
     # aggregate taxes / aggregate value gives a rate that survives the cap.
     "B25090_001E": "aggregate_real_estate_taxes_paid",
     "B25082_001E": "aggregate_home_value",
+    # Work. Unemployment counts people 16 and over who live here; the
+    # workplace count is people who work here, wherever they live. The
+    # workplace table exists for states and counties only: for tracts the
+    # API returns it as null.
+    "B23025_003E": "civilian_labor_force",
+    "B23025_005E": "unemployed",
+    "B08604_001E": "workplace_workers",
     # margins of error (90% confidence) for the headline medians
     "B19013_001M": "median_household_income_moe",
     "B25077_001M": "median_home_value_moe",
     "B25064_001M": "median_rent_moe",
     "B25058_001M": "median_contract_rent_moe",
     "B25103_001M": "median_real_estate_taxes_paid_moe",
+    "B23025_003M": "civilian_labor_force_moe",
+    "B23025_005M": "unemployed_moe",
 }
 
 # NOTE on taxes: your original used B25118_001E, which is "Tenure by Household

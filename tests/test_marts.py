@@ -127,7 +127,8 @@ def test_permits_cover_most_counties(con):
 
 
 def test_shares_are_between_zero_and_one(con):
-    for col in ["poverty_rate", "renter_share", "vacancy_rate", "multifamily_permit_share"]:
+    for col in ["poverty_rate", "renter_share", "vacancy_rate", "multifamily_permit_share",
+                "unemployment_rate"]:
         lo, hi = con.execute(f"SELECT min({col}), max({col}) FROM county_latest").fetchone()
         assert 0 <= lo and hi <= 1, col
 
@@ -235,6 +236,98 @@ def test_renamed_counties_keep_their_trend(con):
     assert scalar(con, "SELECT count(*) FROM county_trend WHERE geoid = '46102'") == 4
 
 
+# ---- migration, jobs and places ----------------------------------------------
+
+def test_every_county_has_migration_jobs_and_a_place(con):
+    n, migration, jobs, unemployment, place = con.execute("""
+        SELECT count(*), count(net_migration_rate), count(jobs_per_resident),
+               count(unemployment_rate), count(main_place)
+        FROM county_latest
+    """).fetchone()
+    assert migration == jobs == unemployment == n
+    # Two tiny counties have no city, town or community at all.
+    assert place >= n - 5
+
+
+def test_county_migration_adds_up_to_the_state(con):
+    """The Census controls county estimates to state totals; a join that
+    dropped or doubled a county would break the sum."""
+    assert scalar(con, """
+        SELECT max(abs(c.total - s.net_migration)) FROM state_latest s
+        JOIN (SELECT state_fips, sum(net_migration) AS total FROM county_latest GROUP BY 1) c
+        USING (state_fips)
+    """) == 0
+
+
+@pytest.mark.parametrize("geoid, place", [
+    ("17031", "Chicago"),
+    ("21111", "Louisville"),          # a consolidated city-county, listed as "(balance)"
+    ("47037", "Nashville-Davidson"),
+    ("24027", "Columbia"),            # unincorporated
+    ("36059", "Hempstead"),           # a New York town, not a place
+    ("36047", "New York"),            # a city split between five counties
+])
+def test_biggest_places(con, geoid, place):
+    assert scalar(con, f"SELECT main_place FROM county_latest WHERE geoid = '{geoid}'") == place
+
+
+def test_moves_mirror_each_other(con):
+    """People who moved from A to B are B's moves out to A."""
+    assert scalar(con, """
+        SELECT count(*) FROM county_flows a
+        JOIN county_flows b ON b.geoid = a.partner AND b.partner = a.geoid
+        WHERE a.people_in <> b.people_out OR a.net <> -b.net
+    """) == 0
+    assert scalar(con, "SELECT count(*) FROM county_flows WHERE net = 0 OR geoid = partner") == 0
+    assert scalar(con, "SELECT max(n) FROM (SELECT count(*) n FROM county_flows GROUP BY geoid)") <= 10
+
+
+def test_each_pair_of_states_appears_once(con):
+    assert scalar(con, """
+        SELECT count(*) FROM state_flows a
+        JOIN state_flows b ON b.from_state = a.to_state AND b.to_state = a.from_state
+    """) == 0
+    assert scalar(con, "SELECT min(net) FROM state_flows") > 0
+
+
+def test_movie_years_run_without_gaps(con):
+    """Every movie year once per place, in an unbroken run: a missing or doubled
+    year would make the map jump. Connecticut's planning regions are the only
+    counties missing from the older years."""
+    for table, places in [("movie_migration", "geoid"), ("movie_permits", "geoid"),
+                          ("movie_state_rate", "state")]:
+        first, last, years = con.execute(
+            f"SELECT min(year), max(year), count(DISTINCT year) FROM {table}").fetchone()
+        assert years == last - first + 1, table
+        assert scalar(con, f"SELECT count(*) FROM (SELECT {places}, year FROM {table} "
+                           "GROUP BY ALL HAVING count(*) > 1)") == 0, table
+    missing = {r[0] for r in con.execute("""
+        SELECT geoid FROM county_latest
+        WHERE geoid NOT IN (SELECT geoid FROM movie_migration WHERE year = (SELECT min(year) FROM movie_migration))
+    """).fetchall()}
+    assert missing and all(g.startswith("09") for g in missing)
+
+
+def test_moves_between_states_cancel_out(con):
+    """Every move between states leaves one state and enters another, so each
+    year the states' net moves add up to zero."""
+    assert scalar(con, "SELECT max(abs(t)) FROM (SELECT sum(net) t FROM movie_state_rate GROUP BY year)") == 0
+    assert scalar(con, "SELECT max(n) FROM (SELECT count(*) n FROM movie_state_moves GROUP BY year)") == 15
+    assert scalar(con, "SELECT count(*) FROM movie_state_moves WHERE net <> people_there - people_back OR net <= 0") == 0
+
+
+def test_movie_matches_the_arrows_for_the_same_years(con):
+    """The movie's state moves, summed over the arrows' years, are the arrows."""
+    assert scalar(con, """
+        SELECT count(*) FROM state_flows f
+        JOIN (SELECT origin, destination, sum(people) AS people FROM irs_state_flows
+              WHERE year BETWEEN (SELECT min(year) FROM irs_county_flows)
+                             AND (SELECT max(year) FROM irs_county_flows)
+              GROUP BY ALL) m ON m.origin = f.from_state AND m.destination = f.to_state
+        WHERE m.people <> f.people_there
+    """) == 0
+
+
 # ---- contract between the data and the web app -----------------------------
 
 def columns(con, table):
@@ -269,7 +362,8 @@ def test_every_written_finding_still_holds(con):
         text = (finding["headline"] + finding["body"] + finding.get("detail", "")
                 + chart["title"] + chart.get("subtitle", ""))
         assert "{" not in text, finding["id"]
-        assert set(chart.get("source", "acs-latest").split("+")) <= {"acs-latest", "acs-trend", "permits", "cpi"}
+        assert set(chart.get("source", "acs-latest").split("+")) <= {
+            "acs-latest", "acs-trend", "permits", "cpi", "pep", "irs"}
         assert chart["rows"], finding["id"]
         # No chart may plot a missing value as if it were a number.
         for row in chart["rows"]:
@@ -287,11 +381,48 @@ def test_typed_in_periods_and_counts_match_the_data(con):
         for found in re.findall(r"\b20\d\d–\d\d\b", (ROOT / page).read_text()):
             assert found in periods, f"{page} mentions {found}, not a survey period in the data"
 
+    # Migration years typed into the pages must be the years in the data.
+    first, last = con.execute("SELECT min(migration_from), max(migration_to) FROM migration").fetchone()
+    irs_first, irs_last = con.execute("SELECT min(year) - 1, max(year) FROM irs_county_flows").fetchone()
+    for page in ["web/methods.html", "README.md"]:
+        text = (ROOT / page).read_text()
+        for a, b in re.findall(r"July (20\d\d) to July (20\d\d)", text):
+            assert (int(a), int(b)) == (first, last), f"{page}: July {a} to July {b}"
+        for a, b in re.findall(r"tax returns filed (?:from |in )?(20\d\d) (?:to|and) (20\d\d)", text):
+            assert (int(a), int(b)) == (irs_first, irs_last), f"{page}: IRS {a} to {b}"
+
+    # The movie menu's years, where the pages name a movie.
+    movie_years = {
+        "Moves between states": con.execute("SELECT min(year) - 1, max(year) FROM movie_state_moves").fetchone(),
+        "Who gained and lost people": con.execute("SELECT min(year), max(year) FROM movie_migration").fetchone(),
+        "Where new homes were built": con.execute("SELECT min(year), max(year) FROM movie_permits").fetchone(),
+    }
+    for page in ["web/methods.html", "README.md"]:
+        text = re.sub(r"\s+", " ", (ROOT / page).read_text())
+        for name, (a, b) in movie_years.items():
+            found = re.findall(rf"{name},? (20\d\d) to (20\d\d)", text)
+            assert found, f"{page} does not name the movie {name!r}"
+            for x, y in found:
+                assert (int(x), int(y)) == (a, b), f"{page}: {name}, {x} to {y}"
+
     methods = (ROOT / "web/methods.html").read_text()
+    # The years the IRS counted unusually few and unusually many moves.
+    unusual = con.execute("""
+        SELECT year, movers < (SELECT median(movers) FROM movie_state_rate) AS fewer
+        FROM movie_state_rate WHERE unusual_year GROUP BY ALL ORDER BY year""").fetchall()
+    fewer = [y for y, f in unusual if f]
+    more = [y for y, f in unusual if not f]
+    assert len(fewer) == 1 and len(more) == 1, unusual
+    assert (f"far fewer moves than usual between returns filed in {fewer[0] - 1} and {fewer[0]}, "
+            f"and far more between those filed in {more[0] - 1} and {more[0]}") in re.sub(r"\s+", " ", methods)
     few_years = scalar(con, "SELECT count(*) FROM county_latest WHERE permit_years < 5")
     assert re.search(rf"\b{few_years}, including all of Connecticut", methods)
     no_permits = scalar(con, "SELECT avg(CASE WHEN permit_years IS NULL THEN 1.0 ELSE 0 END) FROM county_latest")
     assert f"About {round(100 * no_permits)}% of counties have no permit data" in methods
+    no_moves, total = con.execute("""
+        SELECT count(*) FILTER (WHERE geoid NOT IN (SELECT geoid FROM county_flows)), count(*)
+        FROM county_latest""").fetchone()
+    assert f"{no_moves:,} of {total:,} counties have none" in methods
 
 
 def test_web_scripts():

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>How it works · US Property Tax and Housing Screener</title>
-  <meta name="description" content="What every number on the screener means, where it comes from, and the ways it can mislead you, in plain English.">
+  <meta name="description" content="What every number on the screener means, from property tax to jobs and moving, where it comes from, and the ways it can mislead you, in plain English.">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -36,6 +36,7 @@
         <li><a href="#traps">Three things that trip people up</a></li>
         <li><a href="#tax">Why the tax figures can understate what you would pay</a></li>
         <li><a href="#measures">What each number means</a></li>
+        <li><a href="#moving">Moving, jobs and the biggest city</a></li>
         <li><a href="#sources">Where the numbers come from</a></li>
         <li><a href="#fine-print">The fine print</a></li>
         <li><a href="#words">Words you will see</a></li>
@@ -45,7 +46,8 @@
     <h2 id="short">The short version</h2>
     <p>
       <strong>What it is good for:</strong> making a shortlist. You can spot places where taxes,
-      rents, prices, growth and new building line up the way you want, then dig deeper into those.
+      rents, prices, jobs, moving and new building line up the way you want, then dig deeper
+      into those.
     </p>
     <p>
       <strong>What it cannot do:</strong> tell you what a particular property will cost or earn.
@@ -70,9 +72,10 @@
       </li>
       <li>
         <strong>Every number is a few years old.</strong>
-        Each figure is an average of Census survey answers collected over five years (the
+        Most figures are an average of Census survey answers collected over five years (the
         latest set covers 2020 through 2024). Home prices and rents rose fast in those years,
-        so today's are likely higher than what you see here.
+        so today's are likely higher than what you see here. The moving figures are newer: they
+        run to July 2025.
       </li>
     </ul>
 
@@ -241,6 +244,156 @@
         appears only in states with at least five counties.</p>
     </div>
 
+    <h2 id="moving">Moving, jobs and the biggest city</h2>
+    <p>
+      These come from sources other than the five-year survey, so they cover slightly different
+      years. Each one says which years it covers wherever it appears.
+    </p>
+
+    <div class="measure">
+      <h3>Net migration</h3>
+      <p>How many more people moved into the county than moved out, as a share of the people who
+        lived there at the start. Births and deaths are not counted, so this shows where people
+        chose to go.</p>
+      <p class="how"><b>How it is worked out:</b> the Census Bureau's estimate of moves in minus
+        moves out from July 2020 to July 2025, divided by the population in July 2020. It adds up
+        moves from the rest of the US and from abroad; the county profile shows the two apart.</p>
+      <p class="example"><b>Example:</b> +5% in a county of 100,000 means about 5,000 more people
+        arrived than left. In the typical county it was about +2%; about 7 in 10 counties gained.</p>
+      <p class="watch"><b>Watch out:</b> these are estimates, not a count. The Census builds them
+        from records such as tax returns and Medicare enrollment, and revises them every year. On
+        the map, red means more people left and blue means more arrived.</p>
+    </div>
+
+    <div class="measure">
+      <h3>Net moves within the US</h3>
+      <p>The same, counting only moves between US counties: people who came from elsewhere in the
+        US minus people who left for elsewhere in the US. Leaving out arrivals from abroad shows
+        where Americans themselves are choosing to go.</p>
+      <p class="watch"><b>Watch out:</b> a county can lose people to the rest of the US and still
+        grow, if enough arrive from abroad. Harris County (Houston) and Miami-Dade County both
+        did exactly that.</p>
+    </div>
+
+    <div class="measure">
+      <h3>The arrows on the map</h3>
+      <p>Where people moved from and to. The map opens with them, and they show whenever it is
+        colored by a moving measure; "Hide the arrows", under the map, hides them. With no county
+        open, the arrows show the 15 biggest moves between states; pick a state under "Show one
+        state" to see its 10 biggest. Open a county to see the places most of its newcomers came
+        from (blue) and most of its leavers went to (red).</p>
+      <p>Each arrow points the way more people went. Its number is how many more went that way than
+        came back: with a county or state picked, + means moving in and − means moving out. Its
+        thickness is in proportion to that number, so an arrow twice as thick stands for twice as
+        many people. Hover over one for the numbers both ways.</p>
+      <p class="how"><b>How it is worked out:</b> the IRS compares the home address on each
+        household's tax return with the address on the one it filed the year before. The arrows
+        add up two years of these comparisons, covering tax returns filed from 2022 to 2024.</p>
+      <p class="example"><b>Example:</b> about 155,000 people moved from California to Texas in
+        those two years and about 83,000 moved the other way, so the arrow points to Texas and
+        stands for the difference, about 72,000.</p>
+      <p class="watch"><b>Watch out:</b> people who do not file a tax return, such as many
+        retirees on low incomes, are missed. The IRS also leaves out any pair of counties with fewer
+        than 20 households moving between them in a year, so small counties may show few arrows
+        or none: 255 of 3,144 counties have none. Because of these gaps, the arrows will not add
+        up to the net migration figure.</p>
+    </div>
+
+    <div class="measure">
+      <h3>Drawing the biggest moves one by one</h3>
+      <p>"Draw the biggest moves one by one", under the map, draws the eight biggest moves of
+        whatever the map shows (the whole country, one state or one county), biggest first, each in
+        its own color, with a numbered list in the legend. It stops at eight because more colors
+        than that become hard to tell apart.</p>
+    </div>
+
+    <div class="measure">
+      <h3>The movies</h3>
+      <p>"Watch it change over time", under the map, steps the map through the years. The colors
+        keep the same meaning in every year, so a change of color is a real change. Hover over a
+        county or state for its number that year.</p>
+      <ul>
+        <li><strong>Moves between states, 2011 to 2024.</strong> Each year's 15 biggest moves between
+          states, from comparing the addresses on IRS tax returns filed a year apart, with each state
+          colored by people arriving from other states minus people leaving for them, per 1,000
+          residents.</li>
+        <li><strong>Who gained and lost people, 2011 to 2025,</strong> and <strong>moves within the
+          US only</strong>: each county's net migration in each year to July 1, as a share of its
+          population a year earlier, from Census Bureau estimates.</li>
+        <li><strong>Where new homes were built, 2012 to 2024:</strong> homes given a building permit
+          each year, per 1,000 homes already there (as counted by the nearest five-year survey).</li>
+        <li><strong>Home values and rents after inflation:</strong> the four five-year survey
+          periods, in today's dollars.</li>
+      </ul>
+      <p class="watch"><b>Watch out:</b> the IRS counted far fewer moves than usual between returns
+        filed in 2014 and 2015, and far more between those filed in 2016 and 2017. Its guide warns that changes in how it processes returns, made to fight
+        identity theft, can affect comparisons between years, so the movie flags those years. The
+        county figures up to July 2020 come from the Census Bureau's Vintage 2020 estimates, the
+        last built on the 2010 census, which were never revised to match the 2020 census; later
+        years come from the latest estimates, so the two may not line up exactly. Connecticut's
+        planning regions have no figures before they replaced its counties.</p>
+    </div>
+
+    <div class="measure">
+      <h3>Does lower property tax draw people in?</h3>
+      <p>Somewhat, but the link is loose. Counties with lower tax rates were more likely to gain
+        people from the rest of the US, and that holds when comparing counties within the same
+        state. But California and Hawaii have low rates and still lost many residents to other
+        states, while Texas has a high rate and gained. Cost of living, jobs, weather and income
+        tax all matter too.</p>
+      <p class="watch"><b>Watch out:</b> cause and effect can run both ways. The tax rate is the bill
+        divided by the home's value, so when newcomers push prices up faster than bills rise, the
+        rate falls. Some of the link may be moving lowering the rate, not the rate drawing people.
+        <a href="findings.html#movers-head-for-lower-tax-counties">See the numbers.</a></p>
+    </div>
+
+    <div class="measure">
+      <h3>Jobs per 100 residents</h3>
+      <p>How many people work in the county, wherever they live, for every 100 people who live
+        there, children and retirees included.</p>
+      <p class="how"><b>How it is worked out:</b> the number of people whose job is in the county,
+        from the five-year survey, divided by the number of residents, times 100.</p>
+      <p class="example"><b>Example:</b> 50 means one job for every two residents. The typical
+        county has about 39.</p>
+      <p class="watch"><b>Watch out:</b> it counts workers, not jobs, so someone with two jobs
+        counts once, where they worked the most. Job centers that draw commuters score high, and
+        suburbs and retirement areas score low. A few counties have more workers than residents:
+        Manhattan and Washington, DC, because of commuters, and some tiny counties with an oil
+        field or one big employer. Loving County, Texas, home to a few dozen people, shows about
+        1,500 workers per 100 residents. Figures for the tiniest counties are marked ⚠ as rough.</p>
+    </div>
+
+    <div class="measure">
+      <h3>Job growth</h3>
+      <p>How much the number of people working in the county changed from 2008–12 to 2020–24.
+        The total change over those years, not a yearly rate.</p>
+    </div>
+
+    <div class="measure">
+      <h3>Unemployment rate</h3>
+      <p>The share of people who want a job and are looking for one but do not have one.</p>
+      <p class="how"><b>How it is worked out:</b> people out of work and looking ÷ everyone working
+        or looking for work, aged 16 and over, from the five-year survey.</p>
+      <p class="watch"><b>Watch out:</b> it is an average over 2020–24, which includes the 2020
+        pandemic jump, so it can differ a lot from today's rate. It is not shown for neighborhoods:
+        there, more than 9 in 10 figures are too rough to use.</p>
+    </div>
+
+    <div class="measure">
+      <h3>Biggest city and metro area</h3>
+      <p>The place in the county where the most people live, and the metro area the county is
+        part of, if any.</p>
+      <p class="how"><b>How it is worked out:</b> every city, town and unincorporated community is
+        counted by the people who live in the part inside this county. So a city that spans
+        several counties, such as Kansas City, Missouri, counts in each only for the people living
+        there, and New York City is the biggest city of each of its five boroughs. Cities and towns use the Census Bureau's 2024 population estimates;
+        unincorporated communities, which have no city government, use the 2020–24 survey.</p>
+      <p class="watch"><b>Watch out:</b> where the biggest place is unincorporated, as in Fairfax
+        County, Virginia, or Howard County, Maryland, the profile says so: there, the county
+        rather than a city government runs most local services and sets the property tax. Where a county has no metro or
+        small-city area, it is labelled rural.</p>
+    </div>
+
     <h2 id="sources">Where the numbers come from</h2>
     <ul>
       <li><strong>American Community Survey.</strong> The Census Bureau's largest yearly survey,
@@ -253,6 +406,16 @@
         whole country (CPI-U), used to put older dollars into the latest period's dollars. Prices
         rise at different speeds in different places, so "after inflation" means after national
         inflation.</li>
+      <li><strong>Population estimates.</strong> The Census Bureau's yearly estimates of how
+        many people live in each county and city, and how many moved in and out. This site uses the
+        latest series, Vintage 2025, which runs to July 2025. The movies' earlier years come from
+        the Vintage 2020 series.</li>
+      <li><strong>IRS migration data.</strong> The IRS Statistics of Income division publishes
+        how many people moved between each pair of counties and states, from the addresses on tax
+        returns. This is what draws the arrows, and the movie of moves between states.</li>
+      <li><strong>Metro areas.</strong> The federal government's list of metro areas (built
+        around a city or built-up area of at least 50,000 people) and small-city areas (10,000 to
+        50,000), as last revised in 2023.</li>
       <li><strong>Map.</strong> Census county and tract boundaries; the background map is from
         OpenFreeMap, © OpenMapTiles, with data from OpenStreetMap.</li>
     </ul>
@@ -294,6 +457,9 @@
         home you could buy.</li>
       <li><strong>Missing figures and filters.</strong> When you filter on a measure, a county with
         no figure for it is left out.</li>
+      <li><strong>Where moving starts.</strong> The latest population estimates start from the
+        April 2020 census, and their first period, April to July 2020, is only three months long.
+        Net migration leaves it out and starts in July 2020.</li>
       <li><strong>Puerto Rico is not included.</strong> There is no neighborhood or permit data for
         it here, and its property tax system works differently.</li>
     </ul>
@@ -321,6 +487,16 @@
       <dt>Five-year average</dt>
       <dd>A figure built from survey answers collected over five years, such as 2020–24. It is
         steadier than a single year, but older.</dd>
+      <dt>Net migration</dt>
+      <dd>People who moved in minus people who moved out. Positive means more arrived than left.</dd>
+      <dt>Metro area, small-city area</dt>
+      <dd>A group of counties tied together by commuting, around a built-up area of at least
+        50,000 people (metro) or of 10,000 to 50,000 (small-city; officially "micropolitan"). A county in
+        neither is rural.</dd>
+      <dt>Unincorporated community</dt>
+      <dd>A town that has no city government of its own, so the county runs it. The Census still
+        draws a boundary around it and counts its people; it calls these census-designated places.
+        Columbia, Maryland, is one.</dd>
       <dt>Building permit</dt>
       <dd>Local government approval to build. Most permitted homes get built, but not all.</dd>
       <dt>Yield</dt>
@@ -331,6 +507,15 @@
     <ul>
       <li>US Census Bureau, American Community Survey 5-year estimates, 2012, 2016, 2020 and 2024.</li>
       <li>US Census Bureau, Building Permits Survey, annual county files.</li>
+      <li>US Census Bureau, Vintage 2025 population estimates: county components of change, and
+        city and town populations.</li>
+      <li>US Census Bureau, metro and micro area population estimates, Vintage 2025, following the
+        Office of Management and Budget's July 2023 delineation.</li>
+      <li>US Census Bureau, 2024 Gazetteer place file, for the location of unincorporated communities.</li>
+      <li>Internal Revenue Service, Statistics of Income, US population migration data: county files for
+        2022–2023 and 2023–2024, and state files from 2011–2012 to 2023–2024; and the migration data
+        users guides, on processing changes.</li>
+      <li>US Census Bureau, Vintage 2020 county population estimates, 2010 to 2020, for the movies.</li>
       <li>US Census Bureau, cartographic boundary files, 2024.</li>
       <li>US Bureau of Labor Statistics, CPI-U all items, annual average, retrieved through FRED.</li>
       <li>US Census Bureau, ACS user note 2023-07, on adjusting home values for inflation.</li>

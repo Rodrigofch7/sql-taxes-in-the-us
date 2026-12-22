@@ -2,17 +2,21 @@
 -- marts.sql  —  the tables the web app reads
 -- Run automatically by code/build_db.py after schema.sql. Safe to re-run.
 --
---   state_latest    one row per state, latest ACS year
+--   state_latest    one row per state, latest ACS year, with net migration
 --   county_latest   one row per county, latest ACS year, with permits,
---                   growth since the first ACS year, and percentile ranks
+--                   growth since the first ACS year, net migration, the
+--                   biggest city and metro area, and percentile ranks
 --   county_trend    one row per (county, ACS year) for the trend charts
 --   tract_latest    one row per tract, latest ACS year only
+--   county_flows    each county's ten biggest net moves to or from another
+--   state_flows     moves between states, net, each pair once
 --
 -- Scope is the 50 states + DC. Puerto Rico is left out: it has no tract or
 -- permit data here and its property tax system is not comparable.
 --
 -- Tract trends are deliberately absent. Tract boundaries were redrawn in 2020,
 -- so a 2012 tract and a 2024 tract with the same geoid can be different land.
+-- So is tract unemployment: its margin of error is wide in nine tracts in ten.
 -- =====================================================================
 
 -- Permits over the five years ending in the latest ACS year, to line up with
@@ -36,12 +40,53 @@ FROM p
 GROUP BY geoid;
 
 
+-- Net migration (moves in minus moves out) from the Census Bureau's population
+-- estimates, summed over whole years from July 2020 to the latest July, as a
+-- share of the July 2020 population. The first estimate year only covers
+-- April to July 2020, so it is left out.
+CREATE OR REPLACE TABLE migration AS
+WITH w AS (
+    SELECT geoid, level,
+           min(year) - 1                AS migration_from,
+           max(year)                    AS migration_to,
+           sum(net_migration)           AS net_migration,
+           sum(domestic_migration)      AS domestic_migration,
+           sum(international_migration) AS international_migration
+    FROM pep_migration
+    WHERE year > (SELECT min(year) FROM pep_migration)
+    GROUP BY geoid, level
+)
+SELECT w.*,
+       w.net_migration / NULLIF(b.population, 0)           AS net_migration_rate,
+       w.domestic_migration / NULLIF(b.population, 0)      AS domestic_migration_rate,
+       w.international_migration / NULLIF(b.population, 0) AS international_migration_rate
+FROM w
+JOIN pep_migration b ON b.geoid = w.geoid AND b.level = w.level AND b.year = w.migration_from;
+
+
+-- Each county's biggest city, town or unincorporated community. On a tie an
+-- incorporated place wins over a town of the same name (New England lists
+-- its cities twice).
+CREATE OR REPLACE TABLE main_place AS
+SELECT geoid,
+       name       AS main_place,
+       kind       AS main_place_kind,
+       partial    AS main_place_partial,
+       population AS main_place_population
+FROM places_county
+QUALIFY row_number() OVER (PARTITION BY geoid ORDER BY population DESC, kind, name) = 1;
+
+
 CREATE OR REPLACE TABLE state_latest AS
-SELECT * EXCLUDE (year), year
-FROM state
-WHERE year = (SELECT max(year) FROM acs_state)
-  AND state_fips <> '72'
-ORDER BY geoid;
+SELECT s.* EXCLUDE (year),
+       m.net_migration, m.net_migration_rate,
+       m.domestic_migration_rate, m.international_migration_rate,
+       s.year
+FROM state s
+LEFT JOIN migration m ON m.level = 'state' AND m.geoid = s.state_fips
+WHERE s.year = (SELECT max(year) FROM acs_state)
+  AND s.state_fips <> '72'
+ORDER BY s.geoid;
 
 
 CREATE OR REPLACE TABLE county_trend AS
@@ -116,6 +161,24 @@ joined AS (
            l.vacancy_rate,
            l.rental_vacancy_rate,
 
+           l.unemployment_rate,
+           l.unemployment_rough,
+           l.jobs_per_resident,
+           l.workplace_workers / NULLIF(f.workplace_workers, 0) - 1  AS job_growth,
+
+           mp.main_place,
+           mp.main_place_kind,
+           mp.main_place_partial,
+           mp.main_place_population,
+           cb.cbsa_name,
+           cb.cbsa_kind,
+
+           m.net_migration,
+           m.domestic_migration,
+           m.net_migration_rate,
+           m.domestic_migration_rate,
+           m.international_migration_rate,
+
            -- total real change from the first ACS year to the latest
            l.real_median_home_value
                / NULLIF(f.real_median_home_value, 0) - 1           AS real_home_value_growth,
@@ -137,6 +200,9 @@ joined AS (
     FROM latest l
     LEFT JOIN first f USING (geoid)
     LEFT JOIN permits_recent p USING (geoid)
+    LEFT JOIN main_place mp USING (geoid)
+    LEFT JOIN cbsa_county cb USING (geoid)
+    LEFT JOIN migration m ON m.level = 'county' AND m.geoid = l.geoid
 )
 SELECT *,
        -- Percentile ranks, 0 = lowest in the group, 1 = highest. NULL metrics
@@ -164,9 +230,68 @@ SELECT *,
            ORDER BY permits_per_1000_units) END                  AS pctl_us_permits,
        CASE WHEN permits_per_1000_units IS NOT NULL THEN percent_rank() OVER (
            PARTITION BY state_fips, permits_per_1000_units IS NULL
-           ORDER BY permits_per_1000_units) END                  AS pctl_state_permits
+           ORDER BY permits_per_1000_units) END                  AS pctl_state_permits,
+       CASE WHEN net_migration_rate IS NOT NULL THEN percent_rank() OVER (
+           PARTITION BY net_migration_rate IS NULL
+           ORDER BY net_migration_rate) END                      AS pctl_us_migration,
+       CASE WHEN net_migration_rate IS NOT NULL THEN percent_rank() OVER (
+           PARTITION BY state_fips, net_migration_rate IS NULL
+           ORDER BY net_migration_rate) END                      AS pctl_state_migration
 FROM joined
 ORDER BY geoid;
+
+
+-- Where each county's movers came from and went, from IRS address changes
+-- summed over the years downloaded. One row per county and partner county:
+-- people who moved in from the partner, people who moved out to it, and the
+-- difference. Only the ten partners with the biggest net flow are kept. The
+-- IRS leaves out any pair with fewer than 20 households moving in a year, so
+-- a missing direction counts as zero here.
+CREATE OR REPLACE TABLE county_flows AS
+WITH pairs AS (
+    SELECT origin, destination, sum(people) AS people
+    FROM irs_county_flows
+    GROUP BY ALL
+),
+sides AS (
+    SELECT destination AS geoid, origin AS partner, people AS people_in, 0 AS people_out FROM pairs
+    UNION ALL
+    SELECT origin, destination, 0, people FROM pairs
+)
+SELECT geoid, partner,
+       sum(people_in)                   AS people_in,
+       sum(people_out)                  AS people_out,
+       sum(people_in) - sum(people_out) AS net
+FROM sides
+WHERE geoid IN (SELECT geoid FROM county_latest)
+  AND partner IN (SELECT geoid FROM county_latest)
+GROUP BY geoid, partner
+HAVING sum(people_in) <> sum(people_out)
+QUALIFY row_number() OVER (
+    PARTITION BY geoid ORDER BY abs(sum(people_in) - sum(people_out)) DESC, partner) <= 10
+ORDER BY geoid, abs(net) DESC;
+
+
+-- Moves between states, each pair once, in the direction more people went,
+-- over the same IRS years as the county moves (the state file goes further
+-- back, for the year-by-year movie).
+CREATE OR REPLACE TABLE state_flows AS
+WITH pairs AS (
+    SELECT origin, destination, sum(people) AS people
+    FROM irs_state_flows
+    WHERE year BETWEEN (SELECT min(year) FROM irs_county_flows)
+                   AND (SELECT max(year) FROM irs_county_flows)
+    GROUP BY ALL
+)
+SELECT a.origin                     AS from_state,
+       a.destination                AS to_state,
+       a.people                     AS people_there,
+       coalesce(b.people, 0)        AS people_back,
+       a.people - coalesce(b.people, 0) AS net
+FROM pairs a
+LEFT JOIN pairs b ON b.origin = a.destination AND b.destination = a.origin
+WHERE a.people > coalesce(b.people, 0)
+ORDER BY net DESC;
 
 
 CREATE OR REPLACE TABLE tract_latest AS
@@ -198,3 +323,103 @@ SELECT geoid,
 FROM tract
 WHERE year = (SELECT max(year) FROM acs_tract)
 ORDER BY geoid;
+
+
+-- =====================================================================
+-- Movies: one row per place and year, for the map's year-by-year views.
+-- =====================================================================
+
+-- Net migration each year, July to July, as a share of the population at the
+-- start of that year. 2011-2020 come from the Vintage 2020 estimates, the last
+-- built on the 2010 census, which were never revised to match the 2020 census;
+-- later years from the latest vintage. Each vintage's first year covers only
+-- April to July of a census year, and has no July population before it, so it
+-- drops out. Connecticut's planning regions are missing before 2021.
+CREATE OR REPLACE TABLE movie_migration AS
+WITH v AS (
+    SELECT 2025 AS vintage, * FROM pep_migration
+    UNION ALL BY NAME
+    SELECT 2020 AS vintage, * FROM pep_migration_2010s
+),
+r AS (
+    SELECT geoid, level, year,
+           net_migration
+               / NULLIF(lag(population) OVER w, 0)      AS net_migration_rate,
+           domestic_migration
+               / NULLIF(lag(population) OVER w, 0)      AS domestic_migration_rate
+    FROM v
+    WINDOW w AS (PARTITION BY geoid, level, vintage ORDER BY year)
+)
+SELECT geoid, year, net_migration_rate, domestic_migration_rate
+FROM r
+WHERE level = 'county'
+  AND net_migration_rate IS NOT NULL
+  AND geoid IN (SELECT geoid FROM county_latest)
+ORDER BY geoid, year;
+
+
+-- Homes given a permit each year, per 1,000 homes in the survey period
+-- nearest that year (the earlier one on a tie). Counties that report no
+-- permits in a year have no row for it.
+CREATE OR REPLACE TABLE movie_permits AS
+SELECT p.geoid, p.year,
+       1000.0 * (p.units_1 + p.units_2 + p.units_3_4 + p.units_5plus)
+           / NULLIF(h.housing_units, 0) AS permits_per_1000_units
+FROM permits_county p
+JOIN acs_county h ON h.geoid = p.geoid
+WHERE p.geoid IN (SELECT geoid FROM county_latest)
+QUALIFY row_number() OVER (PARTITION BY p.geoid, p.year
+                           ORDER BY abs(h.year - p.year), h.year) = 1
+ORDER BY p.geoid, p.year;
+
+
+-- Moves between states, year by year: the fifteen biggest net moves each IRS
+-- year, each pair once, in the direction more people went.
+CREATE OR REPLACE TABLE movie_state_moves AS
+WITH net AS (
+    SELECT a.year,
+           a.origin                          AS from_state,
+           a.destination                     AS to_state,
+           a.people                          AS people_there,
+           coalesce(b.people, 0)             AS people_back,
+           a.people - coalesce(b.people, 0)  AS net
+    FROM irs_state_flows a
+    LEFT JOIN irs_state_flows b
+           ON b.year = a.year AND b.origin = a.destination AND b.destination = a.origin
+    WHERE a.people > coalesce(b.people, 0)
+)
+SELECT * FROM net
+QUALIFY row_number() OVER (PARTITION BY year ORDER BY net DESC, from_state, to_state) <= 15
+ORDER BY year, net DESC;
+
+
+-- Each state's net moves to and from the rest of the US, each IRS year, per
+-- 1,000 residents on July 1 of the year before (when the moves began). The
+-- IRS warns that changes in how it processes returns, to fight identity theft,
+-- can affect comparisons between years: unusual_year marks a year whose total
+-- of movers is more than 20% off the typical year's.
+CREATE OR REPLACE TABLE movie_state_rate AS
+WITH moves AS (
+    SELECT year, state, sum(people) AS net
+    FROM (SELECT year, destination AS state, people FROM irs_state_flows
+          UNION ALL
+          SELECT year, origin, -people FROM irs_state_flows)
+    GROUP BY ALL
+),
+pop AS (
+    SELECT geoid AS state, year, population FROM pep_migration WHERE level = 'state'
+    UNION ALL
+    SELECT geoid, year, population FROM pep_migration_2010s
+    WHERE level = 'state' AND year < (SELECT min(year) FROM pep_migration)
+),
+totals AS (
+    SELECT year, sum(people) AS movers FROM irs_state_flows GROUP BY year
+)
+SELECT m.year, m.state, m.net,
+       1000.0 * m.net / p.population                          AS net_per_1000,
+       t.movers,
+       abs(t.movers / (SELECT median(movers) FROM totals) - 1) > 0.2 AS unusual_year
+FROM moves m
+JOIN pop p ON p.state = m.state AND p.year = m.year - 1
+JOIN totals t ON t.year = m.year
+ORDER BY m.year, m.state;

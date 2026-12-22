@@ -23,7 +23,8 @@ A finding may also carry a "chart": a chart type, its labels, and a second
 query whose rows are the data drawn (see web/report-charts.js for the row shape
 each type expects). The chart's own text can use the same placeholders. Its
 "source" names the data behind it, joined with "+": acs-latest (the latest
-survey period), acs-trend (first to latest period), permits and cpi (inflation).
+survey period), acs-trend (first to latest period), permits, cpi (inflation),
+pep (Census population estimates, for migration) and irs (IRS moves between places).
 
 Placeholder formats: pct0, pct1, pct2 (0.123 -> 12%), usd, int, num1, x1 (3.4x),
 times1 (3.4 times), times0 (3 times), usd3 ($1,851,083 -> $1,850,000),
@@ -53,7 +54,7 @@ FORMATS = {
     "times1": lambda v: f"{v:.1f} times",
     "times0": lambda v: f"{v:.0f} times",
 }
-SOURCES = {"acs-latest", "acs-trend", "permits", "cpi"}
+SOURCES = {"acs-latest", "acs-trend", "permits", "cpi", "pep", "irs"}
 PLACEHOLDER = re.compile(r"\{(\w+)(?::(\w+))?\}")
 
 

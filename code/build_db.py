@@ -6,10 +6,13 @@ Usage:
 
 Produces data/processed/acs.duckdb containing:
   - base tables   acs_state / acs_county / acs_tract   (raw measures, renamed)
-                  permits_county, cpi
+                  permits_county, cpi, pep_migration, pep_migration_2010s,
+                  irs_county_flows, irs_state_flows, places_county, cbsa_county
   - views         state / county / tract               (+ derived metrics and
                                                          flags, sql/schema.sql)
-  - marts         state_latest / county_latest / county_trend / tract_latest
+  - marts         state_latest / county_latest / county_trend / tract_latest,
+                  migration / main_place / county_flows / state_flows,
+                  movie_* (one row per place and year, for the map's movies)
                                                         (what the web app reads,
                                                          sql/marts.sql)
 """
@@ -25,6 +28,17 @@ DB_PATH = "data/processed/acs.duckdb"
 PERMITS_PATH = f"{RAW_DIR}/permits_county.parquet"
 CPI_PATH = "data/metadata/cpi_u_annual.csv"
 COUNTY_CHANGES_PATH = "data/metadata/county_changes.csv"
+
+# table -> (file, the script that makes it)
+DOWNLOADS = {
+    "permits_county": (PERMITS_PATH, "fetch_permits.py"),
+    "pep_migration": (f"{RAW_DIR}/pep_migration.parquet", "fetch_migration.py"),
+    "pep_migration_2010s": (f"{RAW_DIR}/pep_migration_2010s.parquet", "fetch_migration.py"),
+    "irs_county_flows": (f"{RAW_DIR}/irs_county_flows.parquet", "fetch_migration.py"),
+    "irs_state_flows": (f"{RAW_DIR}/irs_state_flows.parquet", "fetch_migration.py"),
+    "places_county": (f"{RAW_DIR}/places_county.parquet", "fetch_places.py"),
+    "cbsa_county": (f"{RAW_DIR}/cbsa_county.parquet", "fetch_places.py"),
+}
 SQL_FILES = ["sql/schema.sql", "sql/marts.sql"]
 
 # identity columns the API returns at each geographic level
@@ -83,10 +97,10 @@ def build_level(con, level):
 
 
 def build_reference(con):
-    con.execute(
-        "CREATE OR REPLACE TABLE permits_county AS SELECT * FROM read_parquet(?)",
-        [PERMITS_PATH],
-    )
+    for table, (path, script) in DOWNLOADS.items():
+        if not os.path.exists(path):
+            raise FileNotFoundError(f"{path} is missing; run code/{script}")
+        con.execute(f"CREATE OR REPLACE TABLE {table} AS SELECT * FROM read_parquet(?)", [path])
     con.execute(
         "CREATE OR REPLACE TABLE cpi AS "
         "SELECT CAST(year AS INTEGER) AS year, cpi FROM read_csv(?)",
@@ -97,7 +111,7 @@ def build_reference(con):
         "SELECT * FROM read_csv(?, all_varchar => true)",
         [COUNTY_CHANGES_PATH],
     )
-    for table in ["permits_county", "cpi", "county_changes"]:
+    for table in [*DOWNLOADS, "cpi", "county_changes"]:
         n = con.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
         print(f"   {table}: {n:,} rows")
 
@@ -117,6 +131,20 @@ def check_inputs(con):
     have = {r[0] for r in con.execute("SELECT year FROM cpi").fetchall()}
     if needed - have:
         raise ValueError(f"CPI is missing {sorted(needed - have)}; rerun code/fetch_cpi.py")
+
+    # The migration estimates and the IRS flows must use today's county codes
+    # (Connecticut's planning regions); a code the survey does not know would
+    # drop out of the joins without a word.
+    for table, column in [("pep_migration", "geoid"), ("irs_county_flows", "origin"),
+                          ("irs_county_flows", "destination"), ("places_county", "geoid")]:
+        unknown = con.execute(f"""
+            SELECT count(DISTINCT {column}) FROM {table}
+            WHERE length({column}) = 5
+              AND {column} NOT IN (SELECT geoid FROM acs_county
+                                   WHERE year = (SELECT max(year) FROM acs_county))
+        """).fetchone()[0]
+        if unknown:
+            raise ValueError(f"{table}.{column} has {unknown} county codes the survey lacks")
 
 
 def main():
