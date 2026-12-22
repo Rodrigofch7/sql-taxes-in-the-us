@@ -136,6 +136,7 @@ async function buildMovie(id, { meta, counties, loadFlows, loadMovie, loadTrends
         short: "new homes per 1,000",
         fmt: "num1",
         diverging: false,
+        ramp: "homes",
         level: "county",
         pooled: pool(frames),
         note: "Homes given a building permit that year, for every 1,000 homes already there " +
@@ -164,6 +165,7 @@ async function buildMovie(id, { meta, counties, loadFlows, loadMovie, loadTrends
       short: id === "home-values" ? "typical home value" : "typical rent and utilities",
       fmt: "usd",
       diverging: false,
+      ramp: "rent",
       level: "county",
       pooled: pool(frames),
       note: `Each step is a five-year survey average, in ${meta.latest_year} dollars, so a darker color ` +

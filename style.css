@@ -10,7 +10,11 @@
   --axis: #c3c2b7;
   --border: rgba(11, 11, 11, 0.10);
   --shadow: 0 1px 2px rgba(11, 11, 11, 0.05), 0 4px 16px rgba(11, 11, 11, 0.05);
-  --no-data: #e1e0d9;
+  --no-data: #cfcec6;
+  --other-side: #ebeae5;
+  --gain: #1a5cdf;
+  --loss: #c4111a;
+  --on-strong: #ffffff;
   --accent: #256abf;
   --accent-soft: #e6f0fd;
   --topbar: #0d366b;
@@ -36,7 +40,11 @@
     --axis: #383835;
     --border: rgba(255, 255, 255, 0.10);
     --shadow: none;
-    --no-data: #2c2c2a;
+    --no-data: #3a3a37;
+    --other-side: #242423;
+    --gain: #42acfe;
+    --loss: #fe773d;
+    --on-strong: #0b0b0b;
     --accent: #6da7ec;
     --accent-soft: #10294a;
     --topbar: #131313;
@@ -149,34 +157,6 @@ select { width: 100%; }
 .stack { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
 .stack:first-of-type { margin-top: 0; }
 .stack > span { font-size: 12px; color: var(--text-secondary); }
-
-.filter {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 96px;
-  align-items: center;
-  gap: 8px;
-  padding: 3px 0;
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-.filter.on { color: var(--text); font-weight: 500; }
-.field { position: relative; display: block; }
-.field input { width: 100%; padding-right: 24px; text-align: right; font-variant-numeric: tabular-nums; }
-.field input::placeholder { color: var(--text-muted); }
-.filter.on .field input { border-color: var(--accent); background: var(--accent-soft); }
-.field em {
-  position: absolute;
-  right: 8px;
-  top: 50%;
-  transform: translateY(-50%);
-  font-style: normal;
-  font-size: 12px;
-  color: var(--text-muted);
-  pointer-events: none;
-}
-/* The unit sits where the browser's spinner would be. */
-.field input::-webkit-outer-spin-button, .field input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-.field input { -moz-appearance: textfield; appearance: textfield; }
 
 .check { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; }
 .check input { width: 16px; height: 16px; padding: 0; accent-color: var(--accent); }
@@ -504,7 +484,8 @@ td.empty { text-align: center; padding: 28px; white-space: normal; color: var(--
 }
 .tool-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .movie-group label { font-size: 13px; font-weight: 600; }
-.movie-group select { width: auto; max-width: 100%; }
+.movie-group { min-width: 0; max-width: 100%; }
+.movie-group select { width: auto; max-width: 100%; min-width: 0; }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--surface); }
 button.primary:not(.active):hover:not(:disabled) { background: var(--accent); border-color: var(--accent); filter: brightness(0.92); }
 /* While the drawing runs or stays on the map, the button turns plain. */
@@ -550,3 +531,164 @@ button.primary.active:hover:not(:disabled) { background: var(--sunken); }
   .stamp-big { font-size: 26px; }
   .stamp-small { font-size: 12px; }
 }
+
+/* ---- sliders: two handles, lowest to highest -------------------------------- */
+
+.range-slider { margin: 12px 0 2px; font-size: 13px; }
+.rs-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; color: var(--text-secondary); }
+.rs-value { color: var(--text-muted); font-variant-numeric: tabular-nums; text-align: right; }
+.range-slider.on .rs-label { color: var(--text); font-weight: 500; }
+.range-slider.on .rs-value { color: var(--accent); font-weight: 600; }
+.rs-body { --thumb: 18px; position: relative; height: 26px; }
+.rs-track, .rs-fill, .rs-mask {
+  position: absolute;
+  top: 50%;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 3px;
+}
+.rs-track { left: calc(var(--thumb) / 2); right: calc(var(--thumb) / 2); background: var(--grid); }
+.rs-fill {
+  left: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--lo, 0));
+  right: calc(var(--thumb) / 2 + (100% - var(--thumb)) * (1 - var(--hi, 1)));
+  background: var(--accent);
+}
+.rs-mask { display: none; }
+/* The map's own slider: its track is the legend, and the part outside the
+   handles fades the way the map does. */
+.banded .rs-track, .banded .rs-mask { height: 12px; margin-top: -6px; border-radius: 3px; }
+.banded .rs-fill { display: none; }
+.banded .rs-mask { display: block; background: var(--surface); opacity: 0.8; border-radius: 0; }
+.banded .rs-mask.lo { left: calc(var(--thumb) / 2); width: calc((100% - var(--thumb)) * var(--lo, 0)); }
+.banded .rs-mask.hi { right: calc(var(--thumb) / 2); width: calc((100% - var(--thumb)) * (1 - var(--hi, 1))); }
+.rs-body input[type="range"] {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  pointer-events: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.rs-body input[type="range"]::-webkit-slider-runnable-track { height: 100%; background: none; border: 0; }
+.rs-body input[type="range"]::-moz-range-track { background: none; border: 0; }
+.rs-body input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  pointer-events: auto;
+  width: var(--thumb);
+  height: var(--thumb);
+  margin-top: calc((26px - var(--thumb)) / 2);
+  border-radius: 50%;
+  background: var(--surface);
+  border: 2px solid var(--accent);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  cursor: grab;
+}
+.rs-body input[type="range"]::-moz-range-thumb {
+  pointer-events: auto;
+  width: var(--thumb);
+  height: var(--thumb);
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 2px solid var(--accent);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  cursor: grab;
+}
+.rs-body input[type="range"]:focus-visible { outline: none; }
+.rs-body input[type="range"]:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rs-body input[type="range"]:focus-visible::-moz-range-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rs-ends { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.metric-range { margin-top: 4px; }
+#filters .range-slider { margin-top: 14px; }
+
+/* ---- the gains map and the losses map ------------------------------------- */
+
+.side-switch { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: -6px; }
+.side-switch button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 999px;
+  color: var(--text-secondary);
+}
+.side-switch button[aria-pressed="true"] { color: var(--text); border-color: var(--text); background: var(--surface); box-shadow: var(--shadow); }
+.side-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; opacity: 0.45; }
+.side-switch button[aria-pressed="true"] .side-dot { opacity: 1; }
+.side-dot.gain { background: var(--gain); }
+.side-dot.loss { background: var(--loss); }
+
+.legend-sub { margin: -6px 0 8px; color: var(--text-muted); }
+.swatch.dot { width: 12px; height: 12px; border-radius: 50%; }
+.swatch.downtown { border: 2px solid #141414; }
+
+/* ---- the ten biggest gains or losses -------------------------------------- */
+
+.ranking-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 8px; }
+.ranking-head h2 { margin: 0; font-size: 17px; }
+.segmented { display: inline-flex; border: 1px solid var(--axis); border-radius: 999px; padding: 2px; }
+.segmented button { border: 0; border-radius: 999px; padding: 4px 12px; font-size: 13px; background: none; color: var(--text-secondary); }
+.segmented button[aria-pressed="true"] { background: var(--text); color: var(--surface); }
+.segmented button[aria-pressed="true"]:hover { background: var(--text); }
+.ranking-list { margin: 0; padding: 0; list-style: none; counter-reset: rank; }
+.ranking-list li { counter-increment: rank; }
+.rk-row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 15rem) minmax(60px, 1fr) 7.5rem;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  text-align: left;
+  font-size: 14px;
+}
+.rk-row::before { content: counter(rank); color: var(--text-muted); font-variant-numeric: tabular-nums; text-align: right; }
+.rk-row:hover:not(:disabled) { background: var(--sunken); }
+.rk-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk-name small { margin-left: 6px; color: var(--text-muted); }
+.rk-bar { height: 12px; background: var(--sunken); border-radius: 3px; overflow: hidden; }
+.rk-fill { display: block; height: 100%; border-radius: 0 3px 3px 0; }
+.rk-fill.gain { background: var(--gain); }
+.rk-fill.loss { background: var(--loss); }
+.rk-figures { display: flex; align-items: baseline; justify-content: flex-end; gap: 8px; font-variant-numeric: tabular-nums; }
+.rk-figures small { color: var(--text-muted); }
+@media (max-width: 600px) {
+  .rk-row { grid-template-columns: 18px minmax(0, 1fr) 6.5rem; }
+  .rk-bar { display: none; }
+}
+
+/* ---- downtowns ------------------------------------------------------------ */
+
+.downtown-card { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--grid); }
+.dt-kicker { font-size: 13px; font-weight: 650; }
+.downtown { margin-top: 12px; }
+.dt-head { display: flex; align-items: center; gap: 8px; }
+.dt-head .link-button { margin-left: auto; font-size: 12px; }
+.dt-dot { width: 12px; height: 12px; border-radius: 50%; background: #ffd60a; border: 2px solid #141414; flex: none; }
+.dt-figure { margin-top: 2px; font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.dt-figure small { font-size: 12px; font-weight: 400; color: var(--text-secondary); }
+.dt-change { font-size: 12px; font-weight: 600; }
+.dt-change.up { color: var(--gain); }
+.dt-change.down { color: var(--loss); }
+.dt-change.same { color: var(--text-secondary); font-weight: 400; }
+.dt-bars { display: flex; align-items: flex-end; gap: 6px; height: 54px; margin-top: 6px; }
+.dt-col { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 2px; }
+.dt-room { flex: 1; display: flex; align-items: flex-end; }
+.dt-bar { width: 100%; background: var(--axis); border-radius: 3px 3px 0 0; min-height: 3px; }
+.dt-col:last-child .dt-bar { background: var(--text-secondary); }
+.dt-col span { font-size: 10px; color: var(--text-muted); text-align: center; font-variant-numeric: tabular-nums; }
+.downtown-profile p { max-width: 75ch; }
+.downtown-profile table { width: auto; min-width: min(100%, 420px); }
+.downtown-profile tbody tr { cursor: default; }
+.downtown-links { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: baseline; font-size: 14px; }

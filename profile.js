@@ -62,7 +62,8 @@ const node = (tag, className, text) => {
 };
 
 export function createProfile({
-  root, counties, states, meta, loadTrends, loadFlows, onClose, onCompare, onSelect, onShowMoves,
+  root, counties, states, meta, downtowns = { years: [], downtowns: [] }, loadTrends, loadFlows,
+  onClose, onCompare, onSelect, onShowMoves, onShowDowntown,
 }) {
   const countiesById = new Map(counties.map((c) => [c.geoid, c]));
   const byName = new Map(counties.map((c) => [c.name, c.geoid]));
@@ -83,6 +84,43 @@ export function createProfile({
     summary.append(node("h3", null, title));
     details.append(summary, ...children);
     return details;
+  }
+
+  // A downtown in this county: how crowded it is, and how that changed.
+  function downtownSection(d) {
+    const { years } = downtowns;
+    const [first, last] = [years[0], years[years.length - 1]];
+    const people = d.people_per_sqmi;
+    const homes = d.homes_per_sqmi;
+    const box = node("div", "downtown-profile");
+    const change = d.density_change_sure
+      ? `${d.density_change > 0 ? "up" : "down"} ${format(Math.abs(d.density_change), "pct0")} from about ${aboutPeople(people[0])} in ${period(first)}`
+      : `about the same as in ${period(first)}: the change is within the survey's margin of error`;
+    box.append(node("p", null,
+      `In ${period(last)}, about ${aboutPeople(people[people.length - 1])} people lived in each square mile ` +
+      `within a mile of the center of ${d.city}, ${change}.`));
+    const table = node("table");
+    const head = node("tr");
+    head.append(node("th", null, "Survey period"), node("th", "num", "People per sq mi"), node("th", "num", "Homes per sq mi"));
+    const thead = node("thead");
+    thead.append(head);
+    const tbody = node("tbody");
+    years.forEach((year, i) => {
+      const row = node("tr");
+      row.append(node("td", null, period(year)), node("td", "num", format(people[i], "int")),
+        node("td", "num", format(homes[i], "int")));
+      tbody.append(row);
+    });
+    table.append(thead, tbody);
+    const show = node("button", "link-button", `Show downtown ${d.city} on the map`);
+    show.type = "button";
+    show.addEventListener("click", () => onShowDowntown?.(d.id));
+    const how = node("a", null, "How we measure");
+    how.href = "methods.html#downtowns";
+    const links = node("p", "downtown-links");
+    links.append(show, how);
+    box.append(table, links);
+    return box;
   }
 
   const seriesColor = (i) =>
@@ -340,8 +378,11 @@ export function createProfile({
     const [y0, y1] = meta.irs_years;
     const trends = fold("trends", `How things changed, ${period(meta.first_year)} to ${period(meta.latest_year)}`,
       trendNote, compareControl(county, compare), charts);
+    const centres = downtowns.downtowns.filter((d) => d.county_geoid === geoid)
+      .map((d) => fold(`downtown-${d.id}`, `How crowded downtown ${d.city} is getting`, downtownSection(d)));
     root.replaceChildren(header, where, facts, summary, readMore,
       fold("moves", `Where people moved from and to, ${y0}–${String(y1).slice(2)}`, moves),
+      ...centres,
       fold("numbers", "All the numbers, and how they rank", warnings, tiles),
       trends,
       fold("checklist", "Before you buy: what to check yourself", checklist));

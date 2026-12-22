@@ -6,8 +6,16 @@
 //   lowFirst   true when an investor reads a lower number as the better one,
 //              so sorting starts from the bottom
 //   diverging  true when zero is a real dividing line (gaining or losing
-//              people): the map then colors losses red and gains blue
+//              people): the map then shows the gains and the losses as two
+//              separate maps, one at a time
 //   poles      for a diverging metric, what each side of zero means
+//   sides      for a diverging metric, the words for its two maps:
+//                tab    the switch above the map
+//                title  what a county on that map did
+//                rank   the heading of its top-ten list ({from}, {to} and
+//                       {mig} filled in as in notes)
+//   count      for a diverging metric, the column with the same change in
+//              people (or jobs), for ranking the biggest gains and losses
 //   arrows     the map draws where people moved (IRS address changes)
 //   note       a plain explanation, shown under the "Color the map by" menu.
 //              {from} and {to} are replaced with the survey periods,
@@ -68,17 +76,33 @@ export const METRICS = {
   },
   population_growth: {
     label: "Population change", short: "Pop. change", fmt: "pct0s", tract: false,
-    diverging: true, poles: ["Shrank", "Grew"],
+    diverging: true, poles: ["Shrank", "Grew"], count: "population_change",
+    sides: {
+      gain: { tab: "Where population grew", title: "Population grew", rank: "Gained the most people, {from} to {to}" },
+      loss: { tab: "Where population fell", title: "Population fell", rank: "Lost the most people, {from} to {to}" },
+    },
     note: "How much the number of residents changed from {from} to {to}. The total change, not a yearly rate.",
   },
   net_migration_rate: {
     label: "Net migration", short: "Net migration", fmt: "pct1s", tract: false,
-    diverging: true, arrows: true, poles: ["More left", "More arrived"],
+    diverging: true, arrows: true, poles: ["More left", "More arrived"], count: "net_migration",
+    sides: {
+      gain: { tab: "Where more people arrived", title: "More people arrived than left",
+        rank: "Most people gained from moves, {mig}" },
+      loss: { tab: "Where more people left", title: "More people left than arrived",
+        rank: "Most people lost to moves, {mig}" },
+    },
     note: "People who moved in minus people who moved out, {mig}, as a share of the population at the start. Counts moves from the rest of the US and from abroad, but not births and deaths. Example: +5% in a county of 100,000 means about 5,000 more people arrived than left.",
   },
   domestic_migration_rate: {
     label: "Net moves within the US", short: "US moves", fmt: "pct1s", tract: false,
-    diverging: true, arrows: true, poles: ["More left", "More arrived"],
+    diverging: true, arrows: true, poles: ["More left", "More arrived"], count: "domestic_migration",
+    sides: {
+      gain: { tab: "Where more people arrived", title: "More people arrived than left",
+        rank: "Most people gained from the rest of the US, {mig}" },
+      loss: { tab: "Where more people left", title: "More people left than arrived",
+        rank: "Most people lost to the rest of the US, {mig}" },
+    },
     note: "Like net migration, but only moves between US counties: people who arrived from elsewhere in the US minus people who left for elsewhere in the US, {mig}. Leaving out arrivals from abroad shows where Americans themselves are choosing to go.",
   },
   permits_per_1000_units: {
@@ -95,7 +119,11 @@ export const METRICS = {
   },
   job_growth: {
     label: "Job growth", short: "Job growth", fmt: "pct0s", tract: false,
-    diverging: true, poles: ["Fewer jobs", "More jobs"],
+    diverging: true, poles: ["Fewer jobs", "More jobs"], count: "job_change", countUnit: "jobs",
+    sides: {
+      gain: { tab: "Where jobs grew", title: "Jobs grew", rank: "Added the most jobs, {from} to {to}" },
+      loss: { tab: "Where jobs fell", title: "Jobs fell", rank: "Lost the most jobs, {from} to {to}" },
+    },
     note: "How much the number of people working in the county changed from {from} to {to}. The total change, not a yearly rate.",
   },
   unemployment_rate: {
@@ -141,35 +169,65 @@ export function splitNote(text) {
   return match ? [match[1], match[2]] : [text, ""];
 }
 
-// A metric's note with its periods filled in.
-export function noteFor(key, meta) {
+// Text with its periods filled in: {from} and {to} the first and latest
+// survey periods, {mig} the migration window.
+export function withPeriods(text, meta) {
   const [migFrom, migTo] = meta.migration_years ?? [];
-  return METRICS[key].note
+  return text
     .replaceAll("{from}", period(meta.first_year))
     .replaceAll("{to}", period(meta.latest_year))
-    .replaceAll("{mig}", `from July ${migFrom} to July ${migTo}`);
+    .replaceAll("{mig}", `July ${migFrom} to July ${migTo}`);
 }
 
-// Screener filters: one bound each, in the direction an investor screens for.
-//   default   applied on first load and on reset; the user can clear it
+// A metric's note with its periods filled in. In a note, the migration
+// window reads "from July 2020 to July 2025".
+export function noteFor(key, meta) {
+  return withPeriods(METRICS[key].note.replaceAll("{mig}", "from {mig}"), meta);
+}
+
+// The sliders under "Narrow the list", in order. Every measure can be
+// narrowed, the one on the map from its own slider; these are the ones an
+// investor screens on most. `key` names the range in the page address.
 export const FILTERS = [
-  { key: "pop_min", col: "population", op: ">=", label: "Population", unit: "", scale: 1, step: 10000, default: 50000 },
-  { key: "tax_max", col: "effective_tax_rate_agg", op: "<=", label: "Tax rate", unit: "%", scale: 0.01, step: 0.1 },
-  { key: "yield_min", col: "gross_rent_yield", op: ">=", label: "Rent yield", unit: "%", scale: 0.01, step: 0.5 },
-  { key: "rvac_max", col: "rental_vacancy_rate", op: "<=", label: "Empty rentals", unit: "%", scale: 0.01, step: 1 },
-  { key: "pti_max", col: "price_to_income", op: "<=", label: "Price ÷ income", unit: "yrs", scale: 1, step: 0.5 },
-  { key: "popg_min", col: "population_growth", op: ">=", label: "Population change", unit: "%", scale: 0.01, step: 5 },
-  { key: "growth_min", col: "real_home_value_growth", op: ">=", label: "Home value growth", unit: "%", scale: 0.01, step: 5 },
-  { key: "rentg_min", col: "real_rent_growth", op: ">=", label: "Rent growth", unit: "%", scale: 0.01, step: 5 },
-  { key: "permits_min", col: "permits_per_1000_units", op: ">=", label: "New homes / 1,000", unit: "", scale: 1, step: 1 },
-  { key: "mig_min", col: "net_migration_rate", op: ">=", label: "Net migration", unit: "%", scale: 0.01, step: 1 },
-  { key: "jobg_min", col: "job_growth", op: ">=", label: "Job growth", unit: "%", scale: 0.01, step: 5 },
-  { key: "unemp_max", col: "unemployment_rate", op: "<=", label: "Unemployment", unit: "%", scale: 0.01, step: 0.5 },
+  { key: "pop", col: "population" },
+  { key: "tax", col: "effective_tax_rate_agg" },
+  { key: "yield", col: "gross_rent_yield" },
+  { key: "rvac", col: "rental_vacancy_rate" },
+  { key: "pti", col: "price_to_income" },
+  { key: "popg", col: "population_growth" },
+  { key: "growth", col: "real_home_value_growth" },
+  { key: "rentg", col: "real_rent_growth" },
+  { key: "permits", col: "permits_per_1000_units" },
+  { key: "mig", col: "net_migration_rate" },
+  { key: "jobg", col: "job_growth" },
+  { key: "unemp", col: "unemployment_rate" },
 ];
 
-export const DEFAULT_FILTERS = Object.fromEntries(
-  FILTERS.filter((f) => f.default !== undefined).map((f) => [f.key, f.default])
-);
+// A range is [lowest, highest] in the data's own units (0.012 for 1.2%), either
+// end null for no bound. The list starts with counties of 50,000 people or
+// more, where the survey's numbers are more reliable.
+export const DEFAULT_RANGES = { population: [50000, null] };
+
+// The name of a measure's range in the page address.
+export const rangeKey = (col) => FILTERS.find((f) => f.col === col)?.key ?? col;
+export const rangeColumn = (key) => FILTERS.find((f) => f.key === key)?.col ?? (METRICS[key] ? key : null);
+
+// Links made before the sliders carried one bound each, in display units
+// ("tax_max=1.2" for at most 1.2%): [measure, which end, scale].
+export const LEGACY_FILTERS = {
+  pop_min: ["population", 0, 1],
+  tax_max: ["effective_tax_rate_agg", 1, 0.01],
+  yield_min: ["gross_rent_yield", 0, 0.01],
+  rvac_max: ["rental_vacancy_rate", 1, 0.01],
+  pti_max: ["price_to_income", 1, 1],
+  popg_min: ["population_growth", 0, 0.01],
+  growth_min: ["real_home_value_growth", 0, 0.01],
+  rentg_min: ["real_rent_growth", 0, 0.01],
+  permits_min: ["permits_per_1000_units", 0, 1],
+  mig_min: ["net_migration_rate", 0, 0.01],
+  jobg_min: ["job_growth", 0, 0.01],
+  unemp_max: ["unemployment_rate", 1, 0.01],
+};
 
 // The table starts with a few columns; "Show more columns" adds the rest.
 export const BASIC_COLUMNS = ["net_migration_rate", "effective_tax_rate_agg", "gross_rent_yield", "population"];
@@ -190,14 +248,22 @@ const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD",
 const int = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 
+// Negative numbers get a true minus sign (−), not a hyphen, everywhere.
 export function format(value, fmt) {
   if (value === null || value === undefined || Number.isNaN(value)) return "–";
+  const text = formatPlain(value, fmt);
+  if (!text.startsWith("-")) return text;
+  // A value that rounds to zero ("-0.0%") shows no sign at all.
+  return /[1-9]/.test(text) ? `\u2212${text.slice(1)}` : text.slice(1);
+}
+
+function formatPlain(value, fmt) {
   switch (fmt) {
     case "pct2": return (100 * value).toFixed(2) + "%";
     case "pct1": return (100 * value).toFixed(1) + "%";
     case "pct0": return Math.round(100 * value) + "%";
-    case "pct0s": return (value > 0 ? "+" : "") + Math.round(100 * value) + "%";
-    case "pct1s": return (value > 0 ? "+" : "") + (100 * value).toFixed(1) + "%";
+    case "pct0s": return (Math.round(100 * value) > 0 ? "+" : "") + Math.round(100 * value) + "%";
+    case "pct1s": return (+(100 * value).toFixed(1) > 0 ? "+" : "") + (100 * value).toFixed(1) + "%";
     case "per100": return String(Math.round(100 * value));
     case "ratio": return value.toFixed(1) + "×";
     case "num1": return value.toFixed(1);
