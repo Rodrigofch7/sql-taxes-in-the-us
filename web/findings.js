@@ -3,6 +3,7 @@
 import { renderChart } from "./report-charts.js";
 
 const list = document.querySelector("#findings");
+const contents = document.querySelector("#contents");
 const status = document.querySelector("#status");
 
 const node = (tag, className, text) => {
@@ -18,12 +19,27 @@ async function load(file) {
   return response.json();
 }
 
+const period = (year) => `${year - 4}–${String(year).slice(2)}`;
+
+// "acs-trend+permits" -> the line under a chart naming the data behind it.
+function sourceLine(codes, meta) {
+  const names = {
+    "acs-latest": `US Census Bureau, American Community Survey ${period(meta.latest_year)}`,
+    "acs-trend": `US Census Bureau, American Community Survey ${period(meta.first_year)} to ${period(meta.latest_year)}`,
+    permits: `US Census Bureau, Building Permits Survey ${meta.permit_years[0]}–${meta.permit_years[1]}`,
+    cpi: "US Bureau of Labor Statistics, consumer price index",
+  };
+  const parts = (codes ?? "acs-latest").split("+").map((code) => {
+    if (!names[code]) throw new Error(`Unknown chart source: ${code}`);
+    return names[code];
+  });
+  return `Source: ${parts.join("; ")}; author's calculations`;
+}
+
 async function main() {
   const [findings, meta] = await Promise.all([load("findings.json"), load("meta.json")]);
-  const source =
-    `Source: US Census Bureau, American Community Survey ${meta.latest_year - 4}–${String(meta.latest_year).slice(2)}` +
-    ` and Building Permits Survey; author's calculations`;
 
+  const toc = node("ol");
   findings.forEach((finding, i) => {
     const story = node("article", "story");
     story.id = finding.id;
@@ -38,25 +54,41 @@ async function main() {
       figure.append(node("figcaption", "fig-title", finding.chart.title));
       if (finding.chart.subtitle) figure.append(node("div", "fig-sub", finding.chart.subtitle));
       const chart = node("div", "rc");
-      figure.append(chart, node("div", "fig-source", source));
+      figure.append(chart, node("div", "fig-source", sourceLine(finding.chart.source, meta)));
       story.append(figure);
       // Draw once the figure is in the page and has a width.
       queueMicrotask(() => renderChart(chart, finding.chart));
     }
 
+    if (finding.detail) story.append(node("p", "detail", finding.detail));
+
     const details = node("details", "method");
-    details.append(node("summary", null, "How this was calculated"), node("pre", null, finding.sql));
+    details.append(node("summary", null, "Show the database query behind this finding"), node("pre", null, finding.sql));
     story.append(details);
     list.append(story);
+
+    const item = node("li");
+    const link = node("a", null, finding.headline);
+    link.href = `#${finding.id}`;
+    item.append(link);
+    toc.append(item);
   });
+  contents.append(node("div", "kicker", "In this report"), toc);
+  contents.hidden = false;
 
   document.querySelector("#dateline").textContent =
-    `Data: American Community Survey ${meta.latest_year - 4}–${meta.latest_year}, ` +
-    `building permits ${meta.permit_years[0]}–${meta.permit_years[1]}. Updated ${meta.built}.`;
+    `Data: Census Bureau American Community Survey ${period(meta.latest_year)}, ` +
+    `building permits ${meta.permit_years[0]}–${meta.permit_years[1]}. Last updated ${meta.built}.`;
   status.hidden = true;
+
+  // The page is built after load, so a link to one finding has to be followed by hand,
+  // once the charts queued above have been drawn and the page has its final height.
+  if (location.hash) {
+    queueMicrotask(() => document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView());
+  }
 }
 
 main().catch((error) => {
   console.error(error);
-  status.textContent = `The findings could not be loaded: ${error.message}`;
+  status.textContent = `Sorry, the findings did not load (${error.message}). Try reloading the page.`;
 });

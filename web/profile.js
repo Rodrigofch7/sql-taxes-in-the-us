@@ -1,6 +1,6 @@
 // The county profile: headline tiles, trend charts and a comparison.
 import { lineChart } from "./charts.js";
-import { METRICS, flagsFor, format, period } from "./metrics.js";
+import { METRICS, flagsFor, format, period, rankPhrase } from "./metrics.js";
 import { summarise } from "./summary.js";
 
 const MAX_COMPARE = 3;
@@ -22,18 +22,25 @@ const TILES = [
 
 // What the data here cannot tell a buyer. Shown on every profile.
 const CHECKLIST = [
-  "The tax bill for a non-homestead property, from the county assessor. It can be well above the rate shown here.",
-  "An insurance quote. In coastal and storm-prone areas it can exceed the tax bill.",
-  "Current asking rents and prices. The figures here are five-year averages and lag the market.",
-  "State and local landlord-tenant rules, including any rent regulation.",
-  "Your financing cost against the yield: a yield below your mortgage rate loses money on borrowed funds.",
+  "The real tax bill for a rental or second home. Ask the county assessor: it can be well above the homeowner rate shown here.",
+  "An insurance quote for a rental (a landlord policy), and whether the home is in a flood zone. Near the coast or in storm country, insurance can cost more than the property tax.",
+  "Today's asking rents and prices. The numbers here are five-year averages, so they run behind the market.",
+  "What you are allowed to build or rent out: zoning, and any limits on short-term rentals. Ask the city or county planning office.",
+  "State and local rules for landlords and tenants, including any rent control.",
+  "Your mortgage rate, against what the rent earns after costs. The rent yield here is before tax, insurance, repairs and empty months, so what you keep is well below it. If that is below your mortgage rate, each borrowed dollar costs more in interest than it earns, and loan repayments squeeze your monthly cash flow further.",
 ];
 
+// Growth tiles say over what stretch, and whether inflation was taken out.
+const GROWTH = {
+  real_home_value_growth: ", after inflation",
+  population_growth: " (total change)",
+};
+
 const CHARTS = [
-  { key: "real_median_home_value", title: "Median home value", fmt: "usd", axisFmt: "usdk" },
-  { key: "real_median_rent", title: "Median monthly rent", fmt: "usd", axisFmt: "usd" },
-  { key: "real_mean_real_estate_taxes_paid", title: "Average tax bill", fmt: "usd", axisFmt: "usd" },
-  { key: "real_median_household_income", title: "Median household income", fmt: "usd", axisFmt: "usdk" },
+  { key: "real_median_home_value", title: "Typical home value", fmt: "usd", axisFmt: "usdk" },
+  { key: "real_median_rent", title: "Monthly rent + utilities", fmt: "usd", axisFmt: "usd" },
+  { key: "real_mean_real_estate_taxes_paid", title: "Average homeowner tax bill", fmt: "usd", axisFmt: "usd" },
+  { key: "real_median_household_income", title: "Typical household income", fmt: "usd", axisFmt: "usdk" },
 ];
 
 const node = (tag, className, text) => {
@@ -62,19 +69,23 @@ export function createProfile({ root, counties, states, meta, loadTrends, onClos
     box.append(value);
 
     const lines = [];
+    const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
     if (pctl && county[`pctl_us_${pctl}`] != null) {
-      lines.push(`Higher than ${Math.round(100 * county[`pctl_us_${pctl}`])}% of US counties`);
+      lines.push(capital(rankPhrase(county[`pctl_us_${pctl}`])));
       if (county[`pctl_state_${pctl}`] != null
           && countiesInState.get(county.state_fips) >= MIN_COUNTIES_FOR_STATE_RANK) {
-        lines.push(`and ${Math.round(100 * county[`pctl_state_${pctl}`])}% in ${county.state_name}`);
+        lines.push(capital(rankPhrase(county[`pctl_state_${pctl}`], `counties in ${county.state_name}`)));
       }
     } else if (stateRow?.[key] != null) {
-      lines.push(`${county.state_name} overall: ${format(stateRow[key], metric.fmt)}`);
+      lines.push(`${county.state_name} as a whole: ${format(stateRow[key], metric.fmt)}`);
+    }
+    if (GROWTH[key] && county[key] != null) {
+      lines.push(`${period(meta.first_year)} to ${period(meta.latest_year)}${GROWTH[key]}`);
     }
     if (key === "permits_per_1000_units" && county.multifamily_permit_share != null) {
-      lines.push(`${format(county.multifamily_permit_share, "pct0")} of permitted homes are in 5+ unit buildings`);
+      lines.push(`${format(county.multifamily_permit_share, "pct0")} of them in apartment buildings (5+ homes)`);
     }
-    if (county[key] == null) lines.push("Not published for this county");
+    if (county[key] == null) lines.push("Not available for this county");
     for (const line of lines) box.append(node("div", "tile-sub", line));
 
     return box;
@@ -148,23 +159,29 @@ export function createProfile({ root, counties, states, meta, loadTrends, onClos
     const mine = ++token;
     const county = countiesById.get(geoid);
     if (!county) {
-      root.replaceChildren(node("p", "muted", "That county is not in the data."));
+      root.replaceChildren(node("p", "muted", "There is no data for that county."));
       return;
     }
     const stateRow = statesByFips.get(county.state_fips);
 
     const header = node("div", "profile-head");
-    const back = node("button", "back", "← All results");
+    const back = node("button", "back", "← Back to the list");
     back.type = "button";
     back.addEventListener("click", onClose);
     const title = node("h2", null, county.name);
     header.append(back, title);
 
     const facts = node("p", "muted",
-      `${format(county.population, "int")} residents · median home ${format(county.median_home_value, "usd")} · ` +
-      `median rent ${format(county.median_contract_rent, "usd")} · median household income ${format(county.median_household_income, "usd")}`);
+      `${format(county.population, "int")} residents · typical home ${format(county.median_home_value, "usd")} · ` +
+      `typical rent ${format(county.median_contract_rent, "usd")} a month before utilities · ` +
+      `typical household income ${format(county.median_household_income, "usd")} a year`);
 
-    const summary = node("p", "summary-text", summarise(county, stateRow, meta).join(" "));
+    const summary = node("ul", "summary-text");
+    for (const { topic, text } of summarise(county, stateRow, meta)) {
+      const item = node("li");
+      item.append(node("strong", null, `${topic}. `), text);
+      summary.append(item);
+    }
 
     const tiles = node("div", "tiles");
     for (const t of TILES) tiles.append(tile(t, county, stateRow));
@@ -174,14 +191,14 @@ export function createProfile({ root, counties, states, meta, loadTrends, onClos
     const seen = new Set(TILES.flatMap((t) => (county[t.key] == null ? [] : flagsFor(county, t.key))));
     for (const flag of seen) warnings.append(node("p", "flag", `⚠ ${flag}`));
 
-    const trendHead = node("h3", null, `Trends, ${period(meta.first_year)} to ${period(meta.latest_year)}`);
+    const trendHead = node("h3", null, `How things changed, ${period(meta.first_year)} to ${period(meta.latest_year)}`);
     const trendNote = node("p", "muted",
-      `Each point is a five-year survey period ending in that year, in ${meta.latest_year} dollars.`);
+      `Each point is a five-year average ending in the year shown, in ${meta.latest_year} dollars (adjusted for inflation).`);
     const charts = node("div", "charts");
     const chartBoxes = CHARTS.map(() => node("div", "chart"));
     charts.append(...chartBoxes);
 
-    const checkHead = node("h3", null, "Check before you act");
+    const checkHead = node("h3", null, "What this page can't tell you: check these yourself before you buy");
     const checklist = node("ul", "checklist");
     for (const item of CHECKLIST) checklist.append(node("li", null, item));
 
@@ -200,8 +217,10 @@ export function createProfile({ root, counties, states, meta, loadTrends, onClos
 
     if (county.trend_unavailable) {
       trendNote.textContent =
-        `No trend for this county: its boundaries changed after ${meta.first_year}, ` +
-        "so earlier figures describe a different area. Connecticut moved from counties to planning regions in 2022.";
+        `No trend for this county: its borders changed after ${period(meta.first_year)}, ` +
+        "so older figures cover a different area." +
+        (county.state_name === "Connecticut"
+          ? " Connecticut replaced its counties with planning regions in 2022." : "");
     }
 
     CHARTS.forEach((chart, i) => {

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>US Property Tax and Housing Screener</title>
-  <meta name="description" content="Compare US counties and census tracts on property tax, rent yield, prices and how much housing gets built.">
+  <meta name="description" content="A free map of every US county: what homeowners pay in property tax, how rents compare with home prices, which places are growing, and how much is being built.">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -19,42 +19,71 @@
       </svg>
       <span>Property Tax and Housing Screener</span>
     </a>
-    <span class="tagline">Compare US counties on tax, yield, prices and building</span>
-    <nav><a href="findings.html">Findings</a><a href="methods.html">Methods and caveats</a></nav>
+    <span class="tagline">Compare every US county on property tax, rents, prices and new building</span>
+    <nav><a href="./" aria-current="page">Screener</a><a href="findings.html">Findings</a><a href="methods.html">How it works</a></nav>
   </header>
 
   <div class="shell">
+    <section class="card intro" id="intro" aria-labelledby="intro-title" hidden>
+      <div class="intro-head">
+        <h2 id="intro-title">What is this?</h2>
+        <button type="button" id="intro-close">Got it, hide this</button>
+      </div>
+      <p class="intro-lede">
+        A free map of every county in the US. It shows what homeowners pay in property tax, how
+        rents compare with home prices, which places are growing or shrinking, and how many new
+        homes are being built. It is made for people looking for places to buy rental property,
+        and it uses only public government data.
+      </p>
+      <ol class="intro-steps">
+        <li><strong>Pick what to color the map by</strong> in box 1, "What to show". Each choice comes with a short explanation.</li>
+        <li><strong>Narrow the list</strong> in box 2, with filters such as a minimum population or a maximum tax rate.</li>
+        <li><strong>Click any county</strong> to see its profile: the key numbers, how they have changed, and a checklist.</li>
+      </ol>
+      <p class="intro-warning">
+        <strong>Use it to make a shortlist, not to decide.</strong> Every number is a five-year
+        average from a Census survey, so it runs a few years behind the market. And the tax
+        figures are what homeowners pay; a landlord often pays more.
+      </p>
+      <p class="intro-links"><a href="findings.html">Read the key findings</a><a href="methods.html">How it works</a></p>
+    </section>
+
     <aside class="sidebar" aria-label="Map and filter settings">
       <section>
-        <h2>Map</h2>
+        <h2>1 · What to show</h2>
         <label class="stack">
-          <span>Colour counties by</span>
+          <span>Color the map by</span>
           <select id="metric"></select>
         </label>
         <p id="metric-note" class="hint"></p>
+        <p class="caveat">
+          <strong>Heads up:</strong> the tax figures are what homeowners pay. A landlord or new buyer
+          often pays more: around twice as much or more in Alabama and South Carolina, and noticeably
+          more in states such as Florida, Michigan, Mississippi and Texas. <a href="methods.html#tax">Why?</a>
+        </p>
         <label class="stack">
-          <span>State</span>
+          <span>Show one state</span>
           <select id="state"></select>
         </label>
       </section>
 
       <section>
         <div class="section-head">
-          <h2>Filters <small id="filter-count"></small></h2>
+          <h2>2 · Narrow the list</h2>
           <button type="button" id="reset">Reset</button>
         </div>
+        <p class="filter-status" id="filter-count"></p>
+        <p class="hint filter-intro">Type a number to keep only the counties that pass, or leave a box
+          empty to ignore it. To start, the list shows only counties with at least 50,000 people, where
+          the survey numbers are more reliable; clear that box to see them all.</p>
         <div id="filters"></div>
         <label class="check">
           <input type="checkbox" id="reliable">
-          <span>Hide small-sample counties</span>
+          <span>Hide rough estimates <small id="reliable-count"></small></span>
         </label>
-        <p class="hint">Growth figures are 12-year totals, not annual rates. A county with no figure for a filtered measure is left out.</p>
+        <p class="hint">Growth figures are <span id="growth-span">totals over the whole period</span>, not yearly rates. A county with no figure for a filter is left out.</p>
       </section>
 
-      <p class="caveat">
-        Tax figures show what current owner-occupiers pay. A rental or newly bought home often pays
-        more, and how much more differs by state. <a href="methods.html#tax">Why</a>
-      </p>
     </aside>
 
     <main class="content">
@@ -70,21 +99,24 @@
         <div id="summary" class="summary"></div>
         <div class="results-head">
           <h2 id="result-count"></h2>
-          <button type="button" id="export-csv">Download CSV</button>
+          <button type="button" id="export-csv">Download list (CSV)</button>
         </div>
         <div class="table-scroll">
           <table id="results"></table>
         </div>
         <button type="button" id="show-more" hidden></button>
-        <p class="hint">Click a county for its profile and census tracts. ⚠ marks a figure that is capped by the Census or rests on a small sample; hover it for detail.</p>
+        <p class="hint">Click any county to open its profile and a neighborhood-level map. Click a column heading to sort.
+          ⚠ means a number is a rough estimate or hits a Census reporting limit; hover over it, or open the county, to see why.</p>
       </section>
 
       <section class="card" id="profile" hidden></section>
 
       <footer class="site-foot">
         <p id="vintage"></p>
-        <p>Sources: US Census Bureau (American Community Survey, Building Permits Survey, cartographic boundaries);
-           Bureau of Labor Statistics CPI-U. Not investment, tax or legal advice.</p>
+        <p>Sources: US Census Bureau (American Community Survey, Building Permits Survey, map boundaries);
+           US Bureau of Labor Statistics consumer price index, to adjust for inflation.
+           Not investment, tax or legal advice.</p>
+        <p><button type="button" class="link-button" id="intro-open">Show the introduction again</button></p>
       </footer>
     </main>
   </div>

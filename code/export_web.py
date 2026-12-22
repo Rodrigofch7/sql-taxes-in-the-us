@@ -39,6 +39,9 @@ def compact(value):
     if isinstance(value, float):
         if math.isnan(value) or math.isinf(value):
             return None
+        # Counts such as population are stored as floats; keep them exact.
+        if value.is_integer():
+            return int(value)
         return float(f"{value:.{SIGNIFICANT_DIGITS}g}")
     return value
 

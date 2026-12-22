@@ -144,3 +144,12 @@ figure { margin: 0 0 18px; padding-top: 12px; border-top: 3px solid var(--rule);
 .rc-tip-row { display: flex; align-items: baseline; gap: 6px; }
 .rc-tip-row strong { font-variant-numeric: tabular-nums; }
 .rc-key { width: 8px; height: 8px; border-radius: 50%; flex: none; align-self: center; }
+
+/* ---- contents and the note under each chart ---- */
+
+.contents { margin: 26px 0 0; }
+.contents ol { margin: 8px 0 0; padding-left: 22px; font: 400 16px/1.45 var(--serif); }
+.contents li { margin: 5px 0; }
+.contents a { color: var(--text); text-decoration-color: var(--axis); }
+.contents a:hover { color: var(--accent); }
+.detail { font: 400 16px/1.6 var(--serif); color: var(--text-secondary); margin: 0 0 18px; }

@@ -5,6 +5,8 @@ Usage:
     pytest
 """
 import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -264,9 +266,38 @@ def test_every_written_finding_still_holds(con):
     findings = render_findings(con, ROOT / "data/metadata/findings.json")
     for finding in findings:
         chart = finding["chart"]
-        text = finding["headline"] + finding["body"] + chart["title"] + chart.get("subtitle", "")
+        text = (finding["headline"] + finding["body"] + finding.get("detail", "")
+                + chart["title"] + chart.get("subtitle", ""))
         assert "{" not in text, finding["id"]
+        assert set(chart.get("source", "acs-latest").split("+")) <= {"acs-latest", "acs-trend", "permits", "cpi"}
         assert chart["rows"], finding["id"]
         # No chart may plot a missing value as if it were a number.
         for row in chart["rows"]:
             assert all(v is not None for k, v in row.items() if k in ("x", "y", "value", "lo", "hi")), finding["id"]
+
+
+# ---- words on the pages ------------------------------------------------------
+
+def test_typed_in_periods_and_counts_match_the_data(con):
+    """Pages that are not generated must not drift from the data they describe."""
+    years = [r[0] for r in con.execute("SELECT DISTINCT year FROM acs_county ORDER BY 1").fetchall()]
+    periods = {f"{y - 4}–{y % 100:02d}" for y in years}
+    periods.add("2018–22")  # the Census release that began adjusting home values for inflation
+    for page in ["web/methods.html", "web/index.html", "README.md"]:
+        for found in re.findall(r"\b20\d\d–\d\d\b", (ROOT / page).read_text()):
+            assert found in periods, f"{page} mentions {found}, not a survey period in the data"
+
+    methods = (ROOT / "web/methods.html").read_text()
+    few_years = scalar(con, "SELECT count(*) FROM county_latest WHERE permit_years < 5")
+    assert re.search(rf"\b{few_years}, including all of Connecticut", methods)
+    no_permits = scalar(con, "SELECT avg(CASE WHEN permit_years IS NULL THEN 1.0 ELSE 0 END) FROM county_latest")
+    assert f"About {round(100 * no_permits)}% of counties have no permit data" in methods
+
+
+def test_web_scripts():
+    """The JavaScript that turns numbers into sentences (tests/web.test.mjs)."""
+    node = shutil.which("node")
+    if node is None or not (ROOT / "web/data/county_latest.json").exists():
+        pytest.skip("needs node and an exported web/data/")
+    result = subprocess.run([node, "--test", "tests/web.test.mjs"], cwd=ROOT, capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr

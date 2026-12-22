@@ -1,21 +1,14 @@
 // A plain-language summary of one county, assembled from its numbers.
 // Sentences are templates, so they are always current and never invented.
 // They describe; they do not judge a place as a good or bad buy.
-import { format, period } from "./metrics.js";
+// Returns [{ topic, text }], one short paragraph per topic.
+import { format, period, rankPhrase } from "./metrics.js";
 
-// "higher than 87% of US counties" / "lower than 70% of US counties"
-function rank(pctl) {
-  if (pctl == null) return null;
-  const share = Math.round(100 * pctl);
-  if (share >= 45 && share <= 55) return "about the middle of US counties";
-  return share > 55 ? `higher than ${share}% of US counties` : `lower than ${100 - share}% of US counties`;
-}
-
-// "rose 12%" / "fell 4%" / "was flat"
+// "grew 12%" / "fell 4%" / "barely changed"
 function change(value, [up, down]) {
   if (value == null) return null;
   const pct = Math.round(100 * Math.abs(value));
-  if (pct === 0) return "was flat";
+  if (pct === 0) return "barely changed";
   return `${value > 0 ? up : down} ${pct}%`;
 }
 
@@ -25,63 +18,70 @@ const compare = (value, reference) => {
   return Math.abs(gap) < 0.05 ? "close to" : gap > 0 ? "above" : "below";
 };
 
+// Sentences say "about", so round: $8,999 -> $9,000; 39.5 -> 40; 0.7 -> 0.7.
+const aboutUsd = (value) => format(Math.round(value / 100) * 100, "usd");
+const aboutCount = (value) => (value >= 1 ? format(value, "int") : format(value, "num1"));
+
+const list = (parts) =>
+  parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
+
 export function summarise(county, stateRow, meta) {
-  const sentences = [];
+  const points = [];
   const state = county.state_name;
 
   if (county.effective_tax_rate_agg != null) {
-    const place = rank(county.pctl_us_tax_rate);
-    sentences.push(
-      `Owner-occupiers here pay ${format(county.effective_tax_rate_agg, "pct2")} of their home's value ` +
-      `in property tax each year, about ${format(county.mean_real_estate_taxes_paid, "usd")} on average` +
-      (place ? `, ${place}.` : ".") +
-      " A landlord or new buyer may pay more."
-    );
+    const place = rankPhrase(county.pctl_us_tax_rate);
+    points.push({ topic: "Tax", text:
+      `Homeowners here pay about ${aboutUsd(county.mean_real_estate_taxes_paid)} a year in property tax ` +
+      `on average, or ${format(county.effective_tax_rate_agg, "pct2")} of their home's value` +
+      (place ? `, a rate ${place}.` : ".") +
+      " Landlords and new buyers may pay more." });
   }
 
   if (county.gross_rent_yield != null) {
     // Washington DC is its own state; comparing it with itself says nothing.
     const wholeState = stateRow?.population === county.population;
     const versus = wholeState ? null : compare(county.gross_rent_yield, stateRow?.gross_rent_yield);
-    let sentence = `Gross rent yield is ${format(county.gross_rent_yield, "pct1")}`;
-    if (versus) sentence += `, ${versus} the ${format(stateRow.gross_rent_yield, "pct1")} for ${state} as a whole`;
+    let text = `A year's typical rent comes to ${format(county.gross_rent_yield, "pct1")} of the typical home's value`;
+    if (versus) text += `, ${versus} ${state}'s ${format(stateRow.gross_rent_yield, "pct1")}`;
+    text += ".";
     if (county.rental_vacancy_rate != null) {
-      sentence += `, and ${format(county.rental_vacancy_rate, "pct1")} of rental homes are empty and for rent`;
+      text += ` Of all rental homes, ${format(county.rental_vacancy_rate, "pct1")} are empty and waiting for a tenant.`;
     }
-    sentences.push(sentence + ".");
+    points.push({ topic: "Rent", text });
   }
 
   if (county.price_to_income != null) {
-    sentences.push(
-      `The median home costs ${format(county.price_to_income, "ratio").replace("×", "")} times ` +
-      `the median household income.`
-    );
+    points.push({ topic: "Prices", text:
+      `The typical home costs ${format(county.price_to_income, "ratio").replace("×", "")} years ` +
+      `of the typical household's income.` });
   }
 
   if (!county.trend_unavailable) {
     const people = change(county.population_growth, ["grew", "fell"]);
+    const money = [];
     const values = change(county.real_home_value_growth, ["rose", "fell"]);
     const rents = change(county.real_rent_growth, ["rose", "fell"]);
-    const parts = [];
-    if (people) parts.push(`the population ${people}`);
-    if (values) parts.push(`home values ${values}`);
-    if (rents) parts.push(`rents ${rents}`);
-    if (parts.length) {
-      const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
-      sentences.push(
-        `Between ${period(meta.first_year)} and ${period(meta.latest_year)}, ${list}` +
-        (values || rents ? ", with money figures adjusted for inflation." : ".")
-      );
+    if (values) money.push(`home values ${values}`);
+    if (rents) money.push(`rents (with utilities) ${rents}`);
+    const span = `From ${period(meta.first_year)} to ${period(meta.latest_year)}`;
+    const topic = "Change";
+    if (people && money.length) {
+      points.push({ topic, text: `${span}, the population ${people}; after inflation, ${list(money)}.` });
+    } else if (people) {
+      points.push({ topic, text: `${span}, the population ${people}.` });
+    } else if (money.length) {
+      points.push({ topic, text: `${span}, after inflation, ${list(money)}.` });
     }
   }
 
   if (county.permits_per_1000_units != null) {
-    const place = rank(county.pctl_us_permits);
-    sentences.push(
-      `About ${format(county.permits_per_1000_units, "num1")} new homes are permitted each year ` +
-      `for every 1,000 existing` + (place ? `, ${place}.` : ".")
-    );
+    const place = rankPhrase(county.pctl_us_permits);
+    const homes = aboutCount(county.permits_per_1000_units);
+    points.push({ topic: "Building", text:
+      `Building permits are issued each year for about ${homes} new home${homes === "1" ? "" : "s"} ` +
+      `for every 1,000 already here` + (place ? `, a pace ${place}.` : ".") });
   }
 
-  return sentences;
+  return points;
 }

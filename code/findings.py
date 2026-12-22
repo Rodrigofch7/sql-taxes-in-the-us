@@ -9,7 +9,8 @@ Each entry in data/metadata/findings.json is a claim plus the query behind it:
     {
       "id":       "short-slug",
       "headline": "Text with {placeholders}",
-      "body":     "More text with {placeholders:pct1}",
+      "body":     "The short explanation shown above the chart, with {placeholders:pct1}",
+      "detail":   "Optional: what to keep in mind, shown below the chart",
       "sql":      "SELECT ... AS some_value, <condition> AS holds"
     }
 
@@ -20,10 +21,14 @@ finding that has stopped being true fails the build instead of going stale.
 
 A finding may also carry a "chart": a chart type, its labels, and a second
 query whose rows are the data drawn (see web/report-charts.js for the row shape
-each type expects). The chart's own text can use the same placeholders.
+each type expects). The chart's own text can use the same placeholders. Its
+"source" names the data behind it, joined with "+": acs-latest (the latest
+survey period), acs-trend (first to latest period), permits and cpi (inflation).
 
 Placeholder formats: pct0, pct1, pct2 (0.123 -> 12%), usd, int, num1, x1 (3.4x),
-signed0 (+12%). With no format the value is inserted as is.
+times1 (3.4 times), times0 (3 times), usd3 ($1,851,083 -> $1,850,000),
+signed0 (+12%). With no format the value is
+inserted as is.
 """
 import json
 import math
@@ -41,10 +46,14 @@ FORMATS = {
     "pct2": lambda v: f"{100 * v:.2f}%",
     "signed0": lambda v: f"{100 * v:+.0f}%",
     "usd": lambda v: f"${v:,.0f}",
+    "usd3": lambda v: f"${float(f'{v:.3g}'):,.0f}",
     "int": lambda v: f"{v:,.0f}",
     "num1": lambda v: f"{v:,.1f}",
     "x1": lambda v: f"{v:.1f}×",
+    "times1": lambda v: f"{v:.1f} times",
+    "times0": lambda v: f"{v:.0f} times",
 }
+SOURCES = {"acs-latest", "acs-trend", "permits", "cpi"}
 PLACEHOLDER = re.compile(r"\{(\w+)(?::(\w+))?\}")
 
 
@@ -68,7 +77,9 @@ def fill(template, values, finding_id):
 def compact(value):
     """Six significant digits: plenty for a chart, and a much smaller file."""
     if isinstance(value, float):
-        return None if math.isnan(value) or math.isinf(value) else float(f"{value:.6g}")
+        if math.isnan(value) or math.isinf(value):
+            return None
+        return int(value) if value.is_integer() else float(f"{value:.6g}")
     return value
 
 
@@ -86,6 +97,9 @@ def render_chart(con, chart, values, finding_id):
             return {k: text(v) for k, v in value.items()}
         return value
 
+    unknown = set(chart.get("source", "acs-latest").split("+")) - SOURCES
+    if unknown:
+        raise ValueError(f"{finding_id}: unknown chart source {sorted(unknown)}")
     spec = {k: text(v) for k, v in chart.items() if k != "sql"}
     return {**spec, "rows": rows}
 
@@ -111,6 +125,8 @@ def render_findings(con, path=FINDINGS_PATH):
             "body": fill(finding["body"], values, finding["id"]),
             "sql": finding["sql"],
         }
+        if "detail" in finding:
+            item["detail"] = fill(finding["detail"], values, finding["id"])
         if "chart" in finding:
             item["chart"] = render_chart(con, finding["chart"], values, finding["id"])
         rendered.append(item)
@@ -125,6 +141,8 @@ def main():
         sys.exit(f"FAILED  {e}")
     for finding in findings:
         print(f"\n## {finding['headline']}\n{finding['body']}")
+        if "detail" in finding:
+            print(f"   ({finding['detail']})")
         if "chart" in finding:
             chart = finding["chart"]
             print(f"   [chart: {chart['type']}, {len(chart['rows'])} rows] {chart['title']}")
